@@ -27,6 +27,7 @@ const CourseOutlinesPage = lazyNamed(() => import('./pages/CourseOutlinesPage'),
 const AdminPage = lazyNamed(() => import('./pages/AdminPage'), 'AdminPage');
 const LoginPage = lazyNamed(() => import('./pages/AuthPages'), 'LoginPage');
 const SignupPage = lazyNamed(() => import('./pages/AuthPages'), 'SignupPage');
+const ForgotPasswordPage = lazyNamed(() => import('./pages/AuthPages'), 'ForgotPasswordPage');
 const LevelAdvisorPage = lazy(() => import('./pages/LevelAdvisorPage'));
 const AcademicAdminPage = lazy(() => import('./pages/AcademicAdminPage'));
 const DepartmentsPage = lazyNamed(() => import('./pages/DepartmentsPage'), 'DepartmentsPage');
@@ -34,6 +35,7 @@ const ExecutivesPage = lazyNamed(() => import('./pages/ExecutivesPage'), 'Execut
 const PublicEventsPage = lazyNamed(() => import('./pages/PublicEventsPage'), 'PublicEventsPage');
 const GalleryPage = lazyNamed(() => import('./pages/GalleryPage'), 'GalleryPage');
 const ContactPage = lazyNamed(() => import('./pages/ContactPage'), 'ContactPage');
+const CommunityPage = lazyNamed(() => import('./pages/CommunityPage'), 'CommunityPage');
 const NotFoundPage = lazyNamed(() => import('./pages/NotFoundPage'), 'NotFoundPage');
 const ElectionsPage = lazy(() => import('./pages/ElectionsPage'));
 const TimetablePage = lazyNamed(() => import('./pages/TimetablePage'), 'TimetablePage');
@@ -55,6 +57,7 @@ export default function App() {
     <Suspense fallback={<main className="min-h-screen px-4 py-16 text-center text-sm text-slate-500">Loading FOSSA…</main>}><Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/admin" element={<AdminPage />} />
       <Route path="/admin/academic" element={<AcademicAdminPage />} />
       <Route path="/elections" element={<ElectionsPage />} />
@@ -64,7 +67,7 @@ export default function App() {
       <Route path="/" element={<PublicLayout />}>
         <Route index element={<HomePage />} /><Route path="about" element={<AboutPage />} />
         <Route path="departments" element={<DepartmentsPage />} /><Route path="executives" element={<ExecutivesPage />} />
-        <Route path="events" element={<PublicEventsPage />} /><Route path="gallery" element={<GalleryPage />} /><Route path="contact" element={<ContactPage />} />
+        <Route path="events" element={<PublicEventsPage />} /><Route path="gallery" element={<GalleryPage />} /><Route path="community" element={<CommunityPage />} /><Route path="contact" element={<ContactPage />} />
       </Route>
       <Route path="/dashboard" element={<DashboardLayout />}>
         <Route index element={<DashboardPage />} />

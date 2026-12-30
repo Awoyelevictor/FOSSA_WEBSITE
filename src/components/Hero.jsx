@@ -35,13 +35,11 @@ export const Hero = () => {
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-6">
-        <div className="flex items-center gap-4 mb-8">
-          <div className="w-16 h-16 bg-white/10 backdrop-blur-sm rounded-full flex items-center justify-center shadow-xl border border-white/20 transition-all">
-             <img src="/logo.png" alt="FOSSA Logo" className="w-12 h-12 object-contain" />
-          </div>
+        <div className="flex items-center gap-5 mb-8">
+          <img src="/logo.png" alt="FOSSA Logo" className="w-28 h-28 md:w-36 md:h-36 shrink-0 object-contain" />
           <div>
-              <h2 className="text-2xl font-black text-indigo-950 dark:text-white leading-tight drop-shadow-sm transition-colors">FOSSA</h2>
-              <p className="text-xs font-bold text-indigo-600 dark:text-indigo-300 tracking-[0.2em] uppercase transition-colors">Faculty of Science Students Association</p>
+              <h2 className="text-3xl md:text-4xl font-black text-indigo-950 dark:text-white leading-tight drop-shadow-sm transition-colors">FOSSA</h2>
+              <p className="text-xs md:text-sm font-bold text-indigo-600 dark:text-indigo-300 tracking-[0.2em] uppercase transition-colors">Faculty of Science Students Association</p>
           </div>
         </div>
         

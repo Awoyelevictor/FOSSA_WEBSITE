@@ -12,10 +12,10 @@ export const Navbar = () => {
 
   return (
     <nav className="flex items-center justify-between p-4 md:p-6 max-w-7xl mx-auto w-full relative z-50 bg-white md:bg-transparent dark:bg-slate-950 md:dark:bg-transparent">
-      <Link to="/" className="flex items-center gap-2">
-        <img src="/logo.png" alt="FOSSA Logo" className="w-10 h-10 object-contain rounded-full" />
+      <Link to="/" className="flex items-center gap-3">
+        <img src="/logo.png" alt="FOSSA Logo" className="w-16 h-16 md:w-20 md:h-20 shrink-0 object-contain rounded-full" />
         <div className="flex flex-col">
-            <span className="font-bold text-lg md:text-xl tracking-tighter text-indigo-950 dark:text-indigo-400 leading-none">FOSSA</span>
+            <span className="font-bold text-xl md:text-2xl tracking-tighter text-indigo-950 dark:text-indigo-400 leading-none">FOSSA</span>
             <span className="text-[0.65rem] font-medium leading-tight text-slate-600 dark:text-slate-400 hidden sm:block">Faculty of Science<br/>Students Association</span>
         </div>
       </Link>
@@ -25,6 +25,7 @@ export const Navbar = () => {
         <Link to="/executives" className="hover:text-indigo-700 dark:hover:text-indigo-400 transition-colors">Executives</Link>
         <Link to="/departments" className="hover:text-indigo-700 dark:hover:text-indigo-400 transition-colors">Departments</Link>
         <Link to="/events" className="hover:text-indigo-700 dark:hover:text-indigo-400 transition-colors">Events</Link>
+        <Link to="/community" className="hover:text-indigo-700 dark:hover:text-indigo-400 transition-colors">Community</Link>
         <Link to="/contact" className="hover:text-indigo-700 dark:hover:text-indigo-400 transition-colors">Contact</Link>
       </div>
       <div className="flex items-center gap-3">
@@ -52,6 +53,7 @@ export const Navbar = () => {
              <Link to="/executives" onClick={() => setMobileMenuOpen(false)} className="font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-50 dark:border-slate-800">Executives</Link>
              <Link to="/departments" onClick={() => setMobileMenuOpen(false)} className="font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-50 dark:border-slate-800">Departments</Link>
              <Link to="/events" onClick={() => setMobileMenuOpen(false)} className="font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-50 dark:border-slate-800">Events</Link>
+             <Link to="/community" onClick={() => setMobileMenuOpen(false)} className="font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-50 dark:border-slate-800">Community</Link>
              <Link to="/contact" onClick={() => setMobileMenuOpen(false)} className="font-bold text-slate-900 dark:text-white pb-2 border-b border-slate-50 dark:border-slate-800">Contact</Link>
              <Link to="/login" onClick={() => setMobileMenuOpen(false)} className="font-bold text-indigo-700 dark:text-indigo-400">Login</Link>
              <Link to="/signup" onClick={() => setMobileMenuOpen(false)} className="font-bold text-white bg-indigo-700 rounded-xl text-center py-3">Join FOSSA</Link>

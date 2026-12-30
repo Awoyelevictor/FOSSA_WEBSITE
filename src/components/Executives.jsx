@@ -2,14 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, Users } from 'lucide-react';
 import { GlareHover } from './GlareHover';
 import { getPublishedExecutives } from '../lib/executives';
+import { executivesData } from '../data';
 
 export const Executives = () => {
   const [executives, setExecutives] = useState([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let active = true;
-    getPublishedExecutives().then(items => { if (active) setExecutives(items.slice(0, 5)); })
-      .catch(() => { if (active) setExecutives([]); })
+    const demoFallback = executivesData.slice(0, 5).map(item => ({
+      ...item,
+      position: item.position || item.title || 'FOSSA Executive',
+    }));
+    getPublishedExecutives().then(items => {
+      if (!active) return;
+      setExecutives(items.length ? items.slice(0, 5) : demoFallback);
+    })
+      .catch(() => { if (active) setExecutives(demoFallback); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);

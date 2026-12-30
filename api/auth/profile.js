@@ -14,7 +14,8 @@ export default async function profileHandler(req,res){
   if(error){console.error('FOSSA role query failed:',{code:error.code,message:error.message,details:error.details,hint:error.hint,host:(()=>{try{return new URL(url).host}catch{return 'invalid-url'}})()});return send(res,503,{error:'Could not verify your FOSSA role. The server could not read the role record; check the Vercel Supabase URL and service-role key, then inspect function logs.'});}
   if(!profile)return send(res,403,{error:'No FOSSA role is assigned to this account. Contact the site owner.'});
   const email=String(auth.user.email||'').trim().toLowerCase();
-  if(profile.role==='super_admin' && email!=='fossaadelekeuniversity@gmail.com')return send(res,403,{error:'Super Admin access is restricted to the designated FOSSA account.'});
+  const superAdminEmail=String(process.env.SUPER_ADMIN_EMAIL||'fossaadelekeuniversity@gmail.com').trim().toLowerCase();
+  if(profile.role==='super_admin' && email!==superAdminEmail)return send(res,403,{error:'Super Admin access is restricted to the designated FOSSA account.'});
   const {data:additionalEditor,error:editorError}=await db.from('fossa_content_editor_access').select('user_id').eq('user_id',auth.user.id).maybeSingle();
   if(editorError){console.error('FOSSA additional editor lookup failed:',editorError);return send(res,503,{error:'Could not verify content-editor access. Apply the latest FOSSA migration.'});}
   return send(res,200,{role:profile.role,display_name:profile.display_name||'',can_edit_content:['editor','admin','super_admin'].includes(profile.role)||Boolean(additionalEditor)});

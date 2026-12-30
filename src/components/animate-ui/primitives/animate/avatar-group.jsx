@@ -63,10 +63,12 @@ function AvatarGroup({
   sideOffset = 25,
   align = 'center',
   alignOffset = 0,
-  tooltipTransition = { type: 'spring', stiffness: 300, damping: 35 },
+  tooltipTransition = { type: 'spring', stiffness: 400, damping: 29 },
   style,
   ...props
 }) {
+  const childArray = React.Children.toArray(children);
+
   return (
     <TooltipProvider
       id={id}
@@ -84,11 +86,11 @@ function AvatarGroup({
         }}
         {...props}
       >
-        {children?.map((child, index) => (
+        {childArray.map((child, index) => (
           <AvatarContainer
-            key={index}
+            key={child.key ?? index}
             zIndex={
-              invertOverlap ? React.Children.count(children) - index : index
+              invertOverlap ? childArray.length - index : index
             }
             transition={transition}
             translate={translate}

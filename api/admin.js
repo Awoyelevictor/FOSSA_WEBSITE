@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 const TYPES = new Set(['announcements','events','resources','gallery','site-content']);
 const ROLES = new Set(['student','lecturer','editor','admin','super_admin']);
-const SUPER_ADMIN_EMAIL = 'fossaadelekeuniversity@gmail.com';
+const SUPER_ADMIN_EMAIL = String(process.env.SUPER_ADMIN_EMAIL || 'fossaadelekeuniversity@gmail.com').trim().toLowerCase();
 const send = (res, code, body) => res.status(code).json(body);
 export default async function adminHandler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();

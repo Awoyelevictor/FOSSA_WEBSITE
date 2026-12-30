@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const send = (res, status, body) => res.status(status).json(body);
 const levels = new Set([100, 200, 300, 400, 500, 600]);
-const SUPER_ADMIN_EMAIL = 'fossaadelekeuniversity@gmail.com';
+const SUPER_ADMIN_EMAIL = String(process.env.SUPER_ADMIN_EMAIL || 'fossaadelekeuniversity@gmail.com').trim().toLowerCase();
 const clean = value => String(value ?? '').trim();
 const parseDate = value => {
   const date = new Date(value);

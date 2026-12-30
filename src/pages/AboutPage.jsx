@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Facebook, Instagram, Twitter, Linkedin } from "lucide-react";
 import { Cross as Target } from "../components/animate-ui/icons/cross";
 import { Sparkles as Telescope } from "../components/animate-ui/icons/sparkles";
@@ -6,15 +6,104 @@ import { CheckCheck as Shield } from "../components/animate-ui/icons/check-check
 import { Users } from "../components/animate-ui/icons/users";
 import { PlugZap as Zap } from "../components/animate-ui/icons/plug-zap";
 import { BadgeCheck as Award } from "../components/animate-ui/icons/badge-check";
-import { ClipboardList as BookOpen } from "../components/animate-ui/icons/clipboard-list";
 import { Link as LinkIcon } from "../components/animate-ui/icons/link";
 import { Layers as Briefcase } from "../components/animate-ui/icons/layers";
 import { Download } from "../components/animate-ui/icons/download";
 import { AnimateStaggerContainer, AnimateStaggerItem, AnimateIn, AnimatedText, AnimateReveal } from '../components/AnimateLoad';
 import { ScrollReveal } from '../components/ScrollReveal';
 import { GlareHover } from '../components/GlareHover';
+import { getPublishedContent } from '../lib/publicContent';
+
+const DEFAULT_HANDBOOK = {
+    title: 'Download Faculty Handbook',
+    description: 'Get the complete guide to our programmes, course outlines, registration guidelines, graduation requirements and more.',
+    url: '',
+};
+
+const Handbook3DBook = () => (
+    <div className="relative flex-shrink-0 w-24 h-32 group cursor-pointer" style={{ perspective: '700px' }}>
+        {/* Ground shadow */}
+        <div className="absolute -bottom-2 left-2 right-1 h-3 rounded-full bg-indigo-950/25 dark:bg-black/50 blur-sm transition-transform duration-300 group-hover:scale-105" />
+
+        {/* 3D Book */}
+        <div
+            className="relative w-full h-full transition-transform duration-300 ease-out group-hover:-translate-y-1"
+            style={{
+                transformStyle: 'preserve-3d',
+                transform: 'rotateY(-22deg) rotateX(4deg)',
+            }}
+        >
+            {/* Right page edges */}
+            <div
+                className="absolute top-[2px] bottom-[2px] -right-[7px] w-[10px] rounded-r-[2px] border-y border-r border-slate-300/80"
+                style={{
+                    background: 'repeating-linear-gradient(90deg, #f8fafc 0px, #f8fafc 2px, #e2e8f0 2px, #e2e8f0 3px)',
+                    transform: 'rotateY(90deg) translateZ(1px)',
+                    transformOrigin: 'left center',
+                }}
+            />
+            {/* Bottom page edges */}
+            <div
+                className="absolute left-[3px] right-0 -bottom-[6px] h-[8px] rounded-b-[2px] border-x border-b border-slate-300/70"
+                style={{
+                    background: 'repeating-linear-gradient(180deg, #f8fafc 0px, #f8fafc 2px, #e2e8f0 2px, #e2e8f0 3px)',
+                    transform: 'rotateX(-90deg)',
+                    transformOrigin: 'top center',
+                }}
+            />
+            {/* Left spine */}
+            <div
+                className="absolute top-0 bottom-0 left-0 w-[12px] rounded-l-[4px] bg-gradient-to-r from-indigo-950 via-indigo-900 to-indigo-800 border-r border-indigo-700/60"
+                style={{
+                    transform: 'rotateY(-90deg) translateZ(0px)',
+                    transformOrigin: 'left center',
+                }}
+            />
+            {/* Front cover */}
+            <div className="relative w-full h-full rounded-r-md rounded-l-[3px] bg-gradient-to-br from-indigo-800 via-indigo-900 to-slate-950 shadow-2xl border border-indigo-600/40 flex flex-col items-center justify-center px-2 py-3 overflow-hidden">
+                {/* Spine crease highlight */}
+                <div className="absolute top-0 bottom-0 left-[6px] w-[2px] bg-white/15" />
+                <div className="absolute top-0 bottom-0 left-[8px] w-[1px] bg-black/30" />
+                {/* Subtle cover sheen */}
+                <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/15 pointer-events-none" />
+                {/* Decorative top & bottom gold rules */}
+                <div className="w-10 h-[1.5px] bg-amber-300/60 rounded-full mb-2 relative z-10" />
+                <img
+                    src="/logo.png"
+                    alt="FOSSA Handbook Logo"
+                    className="w-12 h-12 object-contain drop-shadow-md relative z-10"
+                />
+                <span className="mt-2 text-[7px] font-extrabold uppercase tracking-[0.18em] text-amber-200/90 text-center leading-tight relative z-10">
+                    Faculty<br />Handbook
+                </span>
+                <div className="w-10 h-[1.5px] bg-amber-300/60 rounded-full mt-2 relative z-10" />
+            </div>
+        </div>
+    </div>
+);
 
 export const AboutPage = () => {
+    const [handbook, setHandbook] = useState(DEFAULT_HANDBOOK);
+
+    useEffect(() => {
+        let active = true;
+        getPublishedContent('site-content')
+            .then((items) => {
+                if (!active) return;
+                const match = items.find((item) => /handbook/i.test(String(item.category || '')) || /handbook/i.test(String(item.title || '')));
+                if (match) {
+                    setHandbook({
+                        title: match.title || DEFAULT_HANDBOOK.title,
+                        description: match.description || DEFAULT_HANDBOOK.description,
+                        url: match.url || '',
+                    });
+                }
+            })
+            .catch(() => {
+                // Keep default handbook state when published content isn't configured yet
+            });
+        return () => { active = false; };
+    }, []);
     const coreValues = [
         { 
             title: 'Excellence', 
@@ -105,11 +194,15 @@ export const AboutPage = () => {
                     <div className="flex-1 w-full">
                         <AnimateIn direction="scale" delay={0.15}>
                             <img 
-                                src="https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=80&w=800&auto=format&fit=crop" 
-                                alt="Faculty Building" 
-                                className="rounded-2xl shadow-xl w-full object-cover aspect-[4/3] transform hover:scale-[1.02] transition-transform duration-500"
-                                referrerPolicy="no-referrer"
-                             />
+                                src="/day.png" 
+                                alt="Faculty of Science Building" 
+                                className="rounded-2xl shadow-xl w-full object-cover aspect-[4/3] transform hover:scale-[1.02] transition-transform duration-500 dark:hidden"
+                            />
+                            <img 
+                                src="/night.png" 
+                                alt="Faculty of Science Building" 
+                                className="rounded-2xl shadow-xl w-full object-cover aspect-[4/3] transform hover:scale-[1.02] transition-transform duration-500 hidden dark:block"
+                            />
                         </AnimateIn>
                     </div>
                 </div>
@@ -135,16 +228,16 @@ export const AboutPage = () => {
                 <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">About the Faculty</h2>
                 <div className="space-y-6 text-slate-600 dark:text-slate-300 leading-relaxed text-[1.05rem]">
                     <p>
-                        Science is an organized body of knowledge on a particular subject. The Faculty started as the School of Science and Technology at inception, consisting of programmes in Agricultural Sciences, Health Sciences, and Science and Technology. In 2013 the then School of Science and Technology birthed two other Schools and was hence split into three in line with the programmes mounted. Consequently, we had the School of Agricultural Sciences, School of Health Sciences and School of Science and Technology without defined departments.
+                        The Faculty of Science is one of the founding faculties of Adeleke University, Ede, Osun State, Nigeria, having commenced academic operations in 2011. From its early foundation in Computer Science and Basic Sciences—covering Biological Sciences, Chemistry, and Physics—the Faculty has grown steadily into a vibrant centre for scientific discovery, innovation, and academic conferences.
                     </p>
                     <p>
-                        In 2016, under the Vice Chancellorship of Prof. Abdallah Uba Adamu, the University adopted the faculty system with defined departments and the School of Science and Technology metamorphosed into the Faculty of Sciences. The Faculty of Sciences has four departments namely; Department of Computer Science, Department of Environmental Sciences, Department of Mathematics and, the Department of Pure and Applied Sciences. The handbook gives an overview of the different programmes mounted by the different departments of the Faculty. It provides a summary of the course outline and details of the curriculum to cover.
+                        Our curriculum blends rigorous theoretical foundations with hands-on laboratory and technical training to prepare students for real-world impact across academia, industry, healthcare, and technology. Through the dedicated electronic library situated on the second floor of the Faculty of Science building, students and researchers also enjoy access to both offline and online scholarly resources.
                     </p>
                     <p>
-                        It also provides information on graduation requirements and it is a must-have for any serious-minded student of the Faculty of Sciences. The faculty handbook also contains information related to student registration, choice of courses, programme duration, graduation requirements, together with other relevant matters that will enhance the students understanding of the Faculty and its programmes as well as job prospects. Contained also in the handbook, is a brief history of Adeleke University.
+                        The Faculty offers National Universities Commission (NUC) approved undergraduate degree programmes across Microbiology, Biochemistry, Physics, Chemistry, Biology, Mathematics, Computer Science, Computer Information System (CIS), and Health Information Management, alongside postgraduate programmes leading to PGD, M.Sc., M.Phil./Ph.D., and Ph.D. degrees.
                     </p>
                     <p>
-                        It is therefore quite expedient that all students of the Faculty of Sciences have a copy of this handbook, which will also assist them in decision making. For those who may be planning to undertake a programme in our faculty of excellence, this handbook also comes in handy. Our programmes are tailored towards lifelong learning because we believe there should be no impediment to learning. Programmes curricula are geared at ensuring access to as many people as qualify to pursue knowledge in the science domain and enhance national development. I, therefore, welcome you to the Faculty of Sciences, the faculty of excellence and the bedrock of national development.
+                        United under the Faculty of Science Students Association (FOSSA), our students actively engage in research, workshops, mentorship, and community service—embodying Adeleke University&apos;s commitment to excellence and dedicated service to humanity.
                     </p>
                 </div>
             </AnimateIn>
@@ -154,7 +247,7 @@ export const AboutPage = () => {
                 {/* Vision */}
                 <AnimateStaggerItem>
                     <GlareHover borderRadius="1rem" style={{ height: '100%' }}>
-                        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 md:p-12 shadow-sm flex flex-col h-full transition-colors duration-200 hover:shadow-md transition-shadow duration-300">
+                        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 md:p-12 shadow-sm flex flex-col h-full transition-colors duration-200 hover:shadow-md">
                             <div className="flex items-center gap-4 mb-6">
                                 <div className="w-12 h-12 bg-indigo-50 dark:bg-indigo-900/30 rounded-xl flex items-center justify-center">
                                     <Telescope className="w-6 h-6 text-indigo-700 dark:text-indigo-400" animateOnHover={true} animateOnTap={true} />
@@ -162,7 +255,7 @@ export const AboutPage = () => {
                                 <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-0">Our Vision</h2>
                             </div>
                             <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-lg flex-grow">
-                                Our vision is to be the foremost Faculty in terms of quality and relevance of curriculum, research and instruction, making science training available to and accessible by all at competitive yet affordable cost on the open distance learning platform.
+                                Aligned with Adeleke University&apos;s vision, the Faculty of Science aspires to be excelling in high-quality teaching, research, and innovative learning with the capacity to compete globally.
                             </p>
                         </section>
                     </GlareHover>
@@ -171,7 +264,7 @@ export const AboutPage = () => {
                 {/* Mission */}
                 <AnimateStaggerItem>
                     <GlareHover borderRadius="1rem" style={{ height: '100%' }}>
-                        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 md:p-12 shadow-sm flex flex-col h-full transition-colors duration-200 hover:shadow-md transition-shadow duration-300">
+                        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 md:p-12 shadow-sm flex flex-col h-full transition-colors duration-200 hover:shadow-md">
                             <div className="flex items-center gap-4 mb-6">
                                 <div className="w-12 h-12 bg-purple-50 dark:bg-purple-900/30 rounded-xl flex items-center justify-center">
                                     <Target className="w-6 h-6 text-purple-700 dark:text-purple-400" animateOnHover={true} animateOnTap={true} />
@@ -179,13 +272,15 @@ export const AboutPage = () => {
                                 <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-0">Our Mission</h2>
                             </div>
                             <div>
-                                <p className="font-semibold text-slate-900 dark:text-white mb-4">The Faculty of Sciences is committed to:</p>
+                                <p className="font-semibold text-slate-900 dark:text-white mb-4">
+                                    The pursuit of truth and preservation, advancement, and transmission of knowledge through high-quality general, professional, and vocational education towards preparing people for dedicated service to humanity.
+                                </p>
                                 <ul className="space-y-4 text-left">
                                     {[
-                                        "Providing a comprehensive and relevant distance learning curriculum in science based programmes",
-                                        "Producing well-informed graduates for careers in academia, industry and government",
-                                        "Conducting high-quality research in science-related disciplines",
-                                        "Encouraging and supporting strong cross-disciplinary, interdisciplinary, and multi-disciplinary collaborations both within and beyond the University (nationally and internationally)"
+                                        "Delivering rigorous theory paired with hands-on laboratory and technical training",
+                                        "Preparing graduates for impactful careers in academia, industry, healthcare, and technology",
+                                        "Advancing high-quality scientific research and academic conferences",
+                                        "Fostering cross-disciplinary collaboration and dedicated service to society"
                                     ].map((item, idx) => (
                                         <li key={idx} className="flex gap-3 text-slate-600 dark:text-slate-300">
                                             <div className="mt-1 w-5 h-5 bg-indigo-700 dark:bg-indigo-600 rounded-full flex items-center justify-center flex-shrink-0">
@@ -225,20 +320,40 @@ export const AboutPage = () => {
 
             {/* Download Banner */}
             <AnimateIn direction="up" delay={0.15}>
-                <section className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/30 rounded-2xl p-8 flex flex-col md:flex-row items-center justify-between gap-6 transition-colors duration-200">
-                    <div className="flex items-center gap-6">
-                        <div className="w-20 h-24 bg-indigo-900 rounded shadow-lg flex items-center justify-center text-white flex-shrink-0 transform -rotate-2">
-                            <BookOpen className="w-8 h-8 opacity-50" animateOnHover={true} animateOnTap={true} />
-                        </div>
+                <section className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/30 rounded-2xl p-8 flex flex-col md:flex-row items-center justify-between gap-8 transition-colors duration-200">
+                    <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
+                        <Handbook3DBook />
                         <div>
-                            <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Download Faculty Handbook</h3>
-                            <p className="text-slate-600 dark:text-slate-400 text-sm max-w-md">Get the complete guide to our programmes, course outlines, registration guidelines, graduation requirements and more.</p>
+                            <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">{handbook.title}</h3>
+                            <p className="text-slate-600 dark:text-slate-400 text-sm max-w-md">{handbook.description}</p>
+                            {!handbook.url && (
+                                <p className="mt-2 text-xs font-medium text-indigo-600/80 dark:text-indigo-300/80">
+                                    Admins can publish a downloadable PDF from Admin Console → Website content (category: &ldquo;Faculty Handbook&rdquo;).
+                                </p>
+                            )}
                         </div>
                     </div>
-                    <button className="flex items-center gap-2 px-6 py-3 bg-indigo-700 hover:bg-indigo-800 text-white font-semibold rounded-lg transition-colors flex-shrink-0">
-                        <Download className="w-5 h-5" animateOnHover={true} animateOnTap={true} />
-                        <span>Download Handbook (PDF)</span>
-                    </button>
+                    {handbook.url ? (
+                        <a
+                            href={handbook.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            download
+                            className="flex items-center gap-2 px-6 py-3 bg-indigo-700 hover:bg-indigo-800 text-white font-semibold rounded-lg transition-colors flex-shrink-0 shadow-sm"
+                        >
+                            <Download className="w-5 h-5" animateOnHover={true} animateOnTap={true} />
+                            <span>Download Handbook (PDF)</span>
+                        </a>
+                    ) : (
+                        <button
+                            type="button"
+                            disabled
+                            className="flex items-center gap-2 px-6 py-3 bg-indigo-700/60 text-white/90 font-semibold rounded-lg cursor-not-allowed flex-shrink-0"
+                        >
+                            <Download className="w-5 h-5" />
+                            <span>Handbook Coming Soon</span>
+                        </button>
+                    )}
                 </section>
             </AnimateIn>
             
