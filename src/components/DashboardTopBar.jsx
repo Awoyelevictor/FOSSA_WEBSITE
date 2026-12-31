@@ -1,5 +1,5 @@
-import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Search } from './animate-ui/icons/search';
 import { Bell } from './animate-ui/icons/bell';
 import { Moon } from './animate-ui/icons/moon';
@@ -7,10 +7,32 @@ import { Sun } from './animate-ui/icons/sun';
 import { Menu } from './animate-ui/icons/menu';
 import { ChevronLeft } from './animate-ui/icons/chevron-left';
 import { useTheme } from '../context/ThemeContext';
+import { supabase } from '../lib/adminApi';
 
 export const DashboardTopBar = ({ onMenuClick }) => {
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
+  const navigate = useNavigate();
+  const [displayName, setDisplayName] = useState('FOSSA Member');
+  const [userEmail, setUserEmail] = useState('Student account');
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    const applyUser = (user) => {
+      if (!active || !user) return;
+      const meta = user.user_metadata || {};
+      const name = meta.display_name || meta.full_name || meta.name || user.email?.split('@')[0] || 'FOSSA Member';
+      setDisplayName(name);
+      setUserEmail(user.email || 'Student account');
+    };
+    supabase.auth.getUser().then(({ data }) => applyUser(data?.user));
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => applyUser(session?.user));
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
   const titles = {
     '/dashboard': 'Dashboard',
     '/dashboard/quick-access': 'Quick Access',
@@ -38,13 +60,13 @@ export const DashboardTopBar = ({ onMenuClick }) => {
     <div className="flex-grow flex justify-center px-4 max-w-2xl hidden sm:flex">
       <div className="flex items-center gap-3 bg-slate-100 dark:bg-slate-900 px-4 py-2.5 rounded-full w-full border border-transparent focus-within:border-indigo-200 dark:focus-within:border-indigo-900/50">
         <Search className="w-4 h-4 text-slate-400 flex-shrink-0" animateOnHover={true} animateOnTap={true} />
-        <input type="search" aria-label="Search dashboard" placeholder="Search resources, events, notices..." onKeyDown={e => { if (e.key === 'Enter' && e.currentTarget.value.trim()) window.location.href = `/dashboard/resources?search=${encodeURIComponent(e.currentTarget.value.trim())}`; }} className="bg-transparent focus:outline-none w-full text-sm text-slate-900 dark:text-slate-200 placeholder:text-slate-400" />
+        <input type="search" aria-label="Search dashboard" placeholder="Search resources, events, notices..." onKeyDown={e => { if (e.key === 'Enter' && e.currentTarget.value.trim()) navigate(`/dashboard/resources?search=${encodeURIComponent(e.currentTarget.value.trim())}`); }} className="bg-transparent focus:outline-none w-full text-sm text-slate-900 dark:text-slate-200 placeholder:text-slate-400" />
       </div>
     </div>
     <div className="flex items-center gap-3 md:gap-5 flex-shrink-0">
       <Link to="/dashboard/announcements" aria-label="Open notices" className="relative p-1"><Bell className="w-5 h-5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors" animateOnHover={true} animateOnTap={true} /></Link>
       <button type="button" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme} className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 rounded-full transition-colors">{theme === 'dark' ? <Sun className="w-5 h-5" animateOnHover={true} animateOnTap={true} /> : <Moon className="w-5 h-5" animateOnHover={true} animateOnTap={true} />}</button>
-      <div className="hidden md:block pl-2 md:pl-5 md:border-l border-slate-200 dark:border-slate-800"><p className="text-sm font-bold text-slate-900 dark:text-white leading-tight">FOSSA Member</p><p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Student account</p></div>
+      <Link to="/dashboard/profile" className="hidden md:block pl-2 md:pl-5 md:border-l border-slate-200 dark:border-slate-800 max-w-[200px]"><p className="truncate text-sm font-bold text-slate-900 dark:text-white leading-tight">{displayName}</p><p className="truncate text-xs text-slate-500 dark:text-slate-400 mt-0.5">{userEmail}</p></Link>
     </div>
   </header>;
 };

@@ -6,7 +6,7 @@ import { Sparkles } from '../components/animate-ui/icons/sparkles';
 import { AnimateStaggerContainer, AnimateStaggerItem, AnimateIn, AnimatedText } from '../components/AnimateLoad';
 
 export const HelpPage = () => {
-    const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
+    const [expandedFaq, setExpandedFaq] = useState(null);
     const [ticketCategory, setTicketCategory] = useState('General Inquiry');
     const [ticketName, setTicketName] = useState('');
     const [ticketEmail, setTicketEmail] = useState('');

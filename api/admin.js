@@ -1,8 +1,30 @@
 import { createClient } from '@supabase/supabase-js';
 const TYPES = new Set(['announcements','events','resources','gallery','site-content']);
 const ROLES = new Set(['student','lecturer','editor','admin','super_admin']);
+const VALID_LEVELS = new Set([100,200,300,400,500,600]);
 const SUPER_ADMIN_EMAIL = String(process.env.SUPER_ADMIN_EMAIL || 'fossaadelekeuniversity@gmail.com').trim().toLowerCase();
 const send = (res, code, body) => res.status(code).json(body);
+function normalizeResourceTargeting(rawPayload) {
+  const payload = { ...rawPayload };
+  const rawAudience = String(payload.audience || '').trim().toLowerCase();
+  const rawDept = String(payload.department || '').trim();
+  const rawLevel = String(payload.level ?? '').trim();
+  const isAll = rawAudience === 'all';
+  const department = isAll || /^all(\s+departments)?$/i.test(rawDept) ? '' : rawDept;
+  const levelStr = isAll || !rawLevel || /^all(\s+levels)?$/i.test(rawLevel) ? '' : rawLevel.replace(/\D/g, '');
+  const levelNum = levelStr ? Number(levelStr) : null;
+  if (department.length > 120) {
+    throw Object.assign(new Error('Department name is too long.'), { status: 400 });
+  }
+  if (levelNum !== null && !VALID_LEVELS.has(levelNum)) {
+    throw Object.assign(new Error('Choose a valid student level (100–600).'), { status: 400 });
+  }
+  const audience = isAll || (!department && levelNum === null) ? 'all' : 'targeted';
+  payload.audience = audience;
+  payload.department = department;
+  payload.level = levelNum || '';
+  return payload;
+}
 export default async function adminHandler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (!['GET','POST','PUT','PATCH','DELETE'].includes(req.method)) return send(res,405,{error:'Method not allowed.'});
@@ -60,8 +82,9 @@ export default async function adminHandler(req, res) {
       }
       if((profile.role==='editor'||hasAdditionalEditorAccess) && type==='site-content') return send(res,403,{error:'Only administrators can edit site-wide content.'});
       if(req.method==='POST'){
-        const payload=req.body?.payload;
+        let payload=req.body?.payload;
         if(!payload||typeof payload!=='object'||Array.isArray(payload)||!String(payload.title||'').trim())return send(res,400,{error:'A title is required.'});
+        if(type==='resources'||type==='announcements') payload=normalizeResourceTargeting(payload);
         const executiveAccess=type==='site-content'&&req.body.published&&/executive/i.test(String(payload.category||''))?await grantExecutiveEditor(payload):null;
         const {data,error}=await db.from('fossa_content_items').insert({content_type:type,payload,published:Boolean(req.body.published),created_by:actor.id,updated_by:actor.id}).select('*').single();
         if(error)throw error;await audit('create',type,data.id,{title:payload.title});return send(res,201,{item:data,executiveAccess});
@@ -73,7 +96,10 @@ export default async function adminHandler(req, res) {
         await audit('delete',type,id,{title:old?.payload?.title||''});return send(res,200,{success:true});
       }
       const updates={updated_by:actor.id,updated_at:new Date().toISOString()};
-      if(req.body?.payload!==undefined){if(!req.body.payload||typeof req.body.payload!=='object'||Array.isArray(req.body.payload)||!String(req.body.payload.title||'').trim())return send(res,400,{error:'A title is required.'});updates.payload=req.body.payload;}
+      if(req.body?.payload!==undefined){
+        if(!req.body.payload||typeof req.body.payload!=='object'||Array.isArray(req.body.payload)||!String(req.body.payload.title||'').trim())return send(res,400,{error:'A title is required.'});
+        updates.payload=(type==='resources'||type==='announcements')?normalizeResourceTargeting(req.body.payload):req.body.payload;
+      }
       if(typeof req.body?.published==='boolean')updates.published=req.body.published;
       const {data:currentItem,error:currentError}=await db.from('fossa_content_items').select('payload,published').eq('id',id).eq('content_type',type).maybeSingle();
       if(currentError)throw currentError;
@@ -88,7 +114,7 @@ export default async function adminHandler(req, res) {
       if(!admin)return send(res,403,{error:'Only admins can manage student accounts.'});
       if(req.method==='GET'&&!type){
         const {data:list,error}=await db.auth.admin.listUsers({page:1,perPage:200});if(error)throw error;
-        const {data:roles,error:roleErr}=await db.from('fossa_user_roles').select('user_id,role,display_name,requested_role');if(roleErr)throw roleErr;
+        const {data:roles,error:roleErr}=await db.from('fossa_user_roles').select('user_id,role,display_name,requested_role,approval_status,matric_number,reviewed_at,reviewed_by');if(roleErr)throw roleErr;
         const map=new Map((roles||[]).map(r=>[r.user_id,r]));
         return send(res,200,{users:(list.users||[]).map(u=>({id:u.id,email:u.email,created_at:u.created_at,last_sign_in_at:u.last_sign_in_at,...map.get(u.id)}))});
       }
@@ -106,10 +132,13 @@ export default async function adminHandler(req, res) {
         if(!ROLES.has(role))return send(res,400,{error:'Unknown role.'});
         if(targetId===actor.id)return send(res,400,{error:'You cannot change your own role.'});
         if(['admin','super_admin'].includes(role)&&!superAdmin)return send(res,403,{error:'Only a super administrator can grant admin access.'});
-        const {data:target}=await db.from('fossa_user_roles').select('role').eq('user_id',targetId).maybeSingle();
+        const {data:target}=await db.from('fossa_user_roles').select('role,display_name').eq('user_id',targetId).maybeSingle();
         if(target?.role==='super_admin'&&!superAdmin)return send(res,403,{error:'Only a super administrator can change this account.'});
         if(role==='super_admin')return send(res,403,{error:'Super Admin is restricted to the designated account and cannot be granted here.'});
-        const {data,error}=await db.from('fossa_user_roles').upsert({user_id:targetId,role}).select('user_id,role,display_name').single();if(error)throw error;
+        const {data,error}=target
+          ? await db.from('fossa_user_roles').update({role}).eq('user_id',targetId).select('user_id,role,display_name').single()
+          : await db.from('fossa_user_roles').insert({user_id:targetId,role}).select('user_id,role,display_name').single();
+        if(error)throw error;
         await audit('role_change','user',targetId,{role});return send(res,200,{user:data});
       }
       if(req.method==='DELETE'&&type){
@@ -120,10 +149,63 @@ export default async function adminHandler(req, res) {
       }
       return send(res,405,{error:'Unsupported account operation.'});
     }
+    if(section==='lecturer-applications'){
+      if(!admin)return send(res,403,{error:'Only authorized administrators can manage lecturer applications.'});
+      const anonKey=process.env.VITE_SUPABASE_ANON_KEY||process.env.SUPABASE_ANON_KEY||key;
+      const userDb=createClient(url,anonKey,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:'Bearer '+token}}});
+      if(req.method==='GET'&&!type){
+        const {data:apps,error:appErr}=await userDb.rpc('fossa_admin_list_lecturer_applications');
+        if(appErr)throw Object.assign(new Error(appErr.message||'Could not load lecturer applications.'),{status:appErr.code==='42501'?403:500});
+        const {data:list}=await db.auth.admin.listUsers({page:1,perPage:1000});
+        const emailMap=new Map((list?.users||[]).map(u=>[u.id,u.email]));
+        return send(res,200,{applications:(apps||[]).map(a=>({...a,email:a.email||emailMap.get(a.user_id)||''}))});
+      }
+      if(req.method==='POST'&&type&&id==='review'){
+        const raw=String(req.body?.decision||'').trim().toLowerCase();
+        const decision=raw==='approve'?'approved':raw==='reject'?'rejected':raw;
+        if(!['approved','rejected'].includes(decision))return send(res,400,{error:'Decision must be approved or rejected.'});
+        const {data,error}=await userDb.rpc('fossa_admin_review_lecturer_application',{
+          target_user_id:type,
+          decision
+        });
+        if(error)throw Object.assign(new Error(error.message||'Could not review lecturer application.'),{status:error.code==='42501'?403:error.code==='P0002'?404:400});
+        await audit(decision==='approved'?'lecturer_application_approved':'lecturer_application_rejected','user',type,{decision});
+        return send(res,200,{application:data,decision});
+      }
+      return send(res,405,{error:'Unsupported lecturer application operation.'});
+    }
     if(section==='audit'&&req.method==='GET'){
       if(!admin)return send(res,403,{error:'Only administrators can view audit logs.'});
       const {data,error}=await db.from('fossa_admin_audit_logs').select('id,actor_email,action,entity_type,entity_id,details,created_at').order('created_at',{ascending:false}).limit(100);
       if(error)throw error;return send(res,200,{logs:data||[]});
+    }
+    if(section==='promote-levels'&&req.method==='POST'){
+      if(!admin)return send(res,403,{error:'Only administrators can promote student levels.'});
+      const {data:students,error:studentsError}=await db.from('fossa_academic_students').select('user_id,level');
+      if(studentsError)throw studentsError;
+      let promoted=0;
+      for(const student of students||[]){
+        const current=Number(student.level||100);
+        const next=Math.min(600,current+100);
+        if(next!==current){
+          const {error:updErr}=await db.from('fossa_academic_students').update({level:next}).eq('user_id',student.user_id);
+          if(updErr)throw updErr;
+          promoted++;
+        }
+      }
+      const {data:userList}=await db.auth.admin.listUsers({page:1,perPage:1000});
+      let authUpdated=0;
+      for(const u of userList?.users||[]){
+        const meta=u.user_metadata||{};
+        if(meta.requested_role==='lecturer')continue;
+        const lv=Number(String(meta.level||'').replace(/\D/g,''));
+        if([100,200,300,400,500].includes(lv)){
+          await db.auth.admin.updateUserById(u.id,{user_metadata:{...meta,level:lv+100}}).catch(()=>{});
+          authUpdated++;
+        }
+      }
+      await audit('promote_levels','academic',null,{promotedAcademicRecords:promoted,updatedProfiles:authUpdated});
+      return send(res,200,{promoted,authUpdated});
     }
     return send(res,404,{error:'Admin endpoint not found.'});
   } catch(err) {

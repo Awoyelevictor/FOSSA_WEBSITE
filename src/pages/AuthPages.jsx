@@ -22,7 +22,7 @@ export function ForgotPasswordPage(){
     if(!email.trim()){setError('Enter your registered email address.');return;}
     if(!supabase){
       setStep('otp');
-      setNotice('Demo mode: Supabase Auth is not configured yet. Enter any 6-digit code to preview the reset flow.');
+      setNotice('Demo mode: Supabase Auth is not configured yet. Enter any 8-digit code to preview the reset flow.');
       return;
     }
     setBusy(true);
@@ -42,7 +42,7 @@ export function ForgotPasswordPage(){
     e.preventDefault();
     setError('');setNotice('');
     const code=otp.replace(/\D/g,'');
-    if(code.length<6){setError('Enter the 6-digit verification code.');return;}
+    if(code.length<8){setError('Enter the 8-digit verification code.');return;}
     if(!supabase){
       setStep('reset');
       setNotice('Demo mode: Code accepted. You can preview setting a new password below.');
@@ -84,7 +84,7 @@ export function ForgotPasswordPage(){
 
   const stepMeta={
     email:{title:'Reset your password',subtitle:'Enter your registered email address and we will send you a one-time verification code (OTP).'},
-    otp:{title:'Verify your code',subtitle:'Enter the 6-digit OTP sent to '+(email||'your email address')+'.'},
+    otp:{title:'Verify your code',subtitle:'Enter the 8-digit OTP sent to '+(email||'your email address')+'.'},
     reset:{title:'Set a new password',subtitle:'Choose a strong new password for your FOSSA account.'},
     done:{title:'Password updated',subtitle:'Your password has been changed successfully.'},
   }[step];
@@ -125,20 +125,20 @@ export function ForgotPasswordPage(){
 
       {step==='otp'&&(
         <form onSubmit={verifyOtp} className="space-y-5">
-          <label className="block text-sm font-bold">6-digit verification code (OTP)
+          <label className="block text-sm font-bold">8-digit verification code (OTP)
             <input
-              className={field+' text-center text-2xl font-black tracking-[0.5em] tabular-nums'}
+              className={field+' text-center text-2xl font-black tracking-[0.4em] tabular-nums'}
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
-              maxLength={6}
+              maxLength={8}
               required
               value={otp}
-              onChange={e=>setOtp(e.target.value.replace(/\D/g,'').slice(0,6))}
-              placeholder="000000"
+              onChange={e=>setOtp(e.target.value.replace(/\D/g,'').slice(0,8))}
+              placeholder="00000000"
             />
           </label>
-          <button disabled={busy||otp.length<6} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-3.5 font-bold text-white hover:bg-indigo-800 disabled:opacity-60">
+          <button disabled={busy||otp.length<8} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-3.5 font-bold text-white hover:bg-indigo-800 disabled:opacity-60">
             {busy?'Verifying…':'Verify code'}<ArrowRight size={17}/>
           </button>
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
@@ -180,4 +180,405 @@ export function ForgotPasswordPage(){
     </Shell>
   );
 }
-export function SignupPage(){const[name,setName]=useState(''),[matricNumber,setMatricNumber]=useState(''),[email,setEmail]=useState(''),[role,setRole]=useState('student'),[password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[show,setShow]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState(false);const submit=async e=>{e.preventDefault();setError('');if(!supabase){setError('Authentication is not configured. Contact the site owner.');return}if(password.length<8){setError('Password must contain at least 8 characters.');return}if(password!==confirm){setError('Passwords do not match.');return}setBusy(true);try{const{data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{display_name:name.trim(),matric_number:matricNumber.trim().toUpperCase().replace(/\s+/g,''),requested_role:role}}});if(error)throw error;if(data.session){const response=await fetch('/api/auth/profile',{headers:{Authorization:'Bearer '+data.session.access_token}});const profile=await response.json().catch(()=>({}));if(!response.ok)throw Error(profile.error||'Account created, but role verification failed.');window.location.assign(profile.role==='super_admin'?'/admin':profile.role==='lecturer'?'/lecturer':'/dashboard');return;}setSuccess(true)}catch(e){setError(e?.code==='23505'?'That matric number is already registered.':e.message||'Could not create account.')}finally{setBusy(false)}};return <Shell title="Create your account" subtitle="Register to access FOSSA academic resources and updates." footer={<>Already registered? <Link to="/login" className="font-bold text-indigo-700 dark:text-indigo-300">Sign in</Link></>}>{success?<div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"><ShieldCheck size={24}/><h2 className="mt-3 text-lg font-black">Account created</h2><p className="mt-2 text-sm leading-6">Your FOSSA account has been created. If you are not signed in automatically, email confirmation is still enabled in Supabase Auth and must be disabled by the site owner for immediate sign-in. {role==='lecturer'?'Your account will have student access until a super administrator approves lecturer access.':'You can sign in after account creation.'}</p><Link to="/login" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-4 py-3 text-sm font-bold text-white">Go to sign in <ArrowRight size={16}/></Link></div>:<form onSubmit={submit} className="space-y-4"><label className="block text-sm font-bold">Full name<input className={field} autoComplete="name" required maxLength={100} value={name} onChange={e=>setName(e.target.value)} placeholder="Your full name"/></label><label className="block text-sm font-bold">Matric number<input className={field+" uppercase"} autoComplete="off" required maxLength={32} minLength={4} value={matricNumber} onChange={e=>setMatricNumber(e.target.value.toUpperCase())} placeholder="e.g. AU/CSC/23/0123"/><span className="mt-1 block text-xs font-normal text-slate-500">Enter your official university matriculation number. Each matric number can only be registered once.</span></label><label className="block text-sm font-bold">Email address<input className={field} type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><fieldset><legend className="mb-2 text-sm font-bold">I am joining as</legend><div className="grid gap-3 sm:grid-cols-2">{[{value:'student',label:'Student',note:'Academic resources and student tools',icon:GraduationCap},{value:'lecturer',label:'Lecturer',note:'Request teaching and lecturer access',icon:BookOpen}].map(({value,label,note,icon:Icon})=><button type="button" key={value} onClick={()=>setRole(value)} className={'rounded-xl border p-3 text-left '+(role===value?'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/15 dark:bg-indigo-950/40':'border-slate-200 dark:border-slate-700')}><span className="flex items-center gap-2 font-bold"><Icon size={18} className="text-indigo-600"/>{label}</span><span className="mt-1 block text-xs leading-5 text-slate-500">{note}</span></button>)}</div>{role==='lecturer'&&<p className="mt-2 text-xs leading-5 text-amber-700 dark:text-amber-300">Lecturer access is approval-only. You will not receive lecturer permissions until an administrator approves your request.</p>}</fieldset><label className="block text-sm font-bold">Password<span className="relative mt-1.5 block"><input className={field+' pr-12'} type={show?'text':'password'} autoComplete="new-password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/><button type="button" onClick={()=>setShow(!show)} aria-label={show?'Hide password':'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">{show?<EyeOff size={18}/>:<Eye size={18}/>}</button></span></label><label className="block text-sm font-bold">Confirm password<input className={field} type="password" autoComplete="new-password" required value={confirm} onChange={e=>setConfirm(e.target.value)} placeholder="Enter password again"/></label>{error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">{error}</p>}<button disabled={busy||!supabase} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-3.5 font-bold text-white disabled:opacity-60">{busy?'Creating account…':'Create account'}<ArrowRight size={17}/></button><p className="text-center text-xs leading-5 text-slate-400">Super admin accounts can only be created and assigned by the site owner, never through public sign-up.</p></form>}</Shell>}
+const FOSSA_DEPARTMENTS = [
+  'Computer Science',
+  'Computer Information System (CIS)',
+  'Microbiology',
+  'Biochemistry',
+  'Biology',
+  'Chemistry',
+  'Physics',
+  'Mathematics',
+  'Health Information Management',
+];
+
+const FOSSA_LEVELS = [100, 200, 300, 400, 500, 600];
+
+export function SignupPage() {
+  const [name, setName] = useState('');
+  const [role, setRole] = useState('student');
+  const [uniqueId, setUniqueId] = useState('');
+  const [department, setDepartment] = useState('Computer Science');
+  const [level, setLevel] = useState('100');
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
+
+  const isLecturer = role === 'lecturer';
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError('Please upload a JPG, PNG, or WebP image for your profile picture.');
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      setError('Profile picture must be 3 MB or smaller.');
+      return;
+    }
+    setError('');
+    setPhotoFile(file);
+    const reader = new FileReader();
+    reader.onload = () => setPhotoPreview(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!supabase) {
+      setError('Authentication is not configured. Contact the site owner.');
+      return;
+    }
+    if (!photoFile) {
+      setError('Please upload a clear photo of your actual face.');
+      return;
+    }
+    if (password.length < 8) {
+      setError('Password must contain at least 8 characters.');
+      return;
+    }
+    if (password !== confirm) {
+      setError('Passwords do not match.');
+      return;
+    }
+
+    const cleanedId = uniqueId.trim().toUpperCase().replace(/\s+/g, '');
+    if (cleanedId.length < 4) {
+      setError(
+        isLecturer
+          ? 'Please enter a valid Staff ID.'
+          : 'Please enter a valid university matric number.'
+      );
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const metadata = {
+        display_name: name.trim(),
+        matric_number: cleanedId,
+        requested_role: role,
+        ...(isLecturer ? {} : { level: Number(level) }),
+      };
+
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { data: metadata },
+      });
+      if (signUpError) throw signUpError;
+
+      // Upload profile picture if session is active (email confirmation disabled)
+      if (data.session && data.user && photoFile) {
+        try {
+          const ext = photoFile.type === 'image/jpeg' ? 'jpg' : photoFile.type.split('/')[1] || 'png';
+          const path = `${data.user.id}/avatar-${Date.now()}.${ext}`;
+          const { error: uploadErr } = await supabase.storage
+            .from('fossa-academic-files')
+            .upload(path, photoFile, { contentType: photoFile.type, upsert: true });
+          if (!uploadErr) {
+            const { data: pub } = supabase.storage.from('fossa-academic-files').getPublicUrl(path);
+            await supabase.auth.updateUser({ data: { avatar_url: pub.publicUrl } });
+          }
+        } catch {
+          // Non-fatal: continue onboarding if storage policy blocks direct client upload
+        }
+      }
+
+      if (data.session) {
+        const response = await fetch('/api/auth/profile', {
+          headers: { Authorization: 'Bearer ' + data.session.access_token },
+        });
+        const profile = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw Error(profile.error || 'Account created, but role verification failed.');
+        }
+        window.location.assign(
+          profile.role === 'super_admin'
+            ? '/admin'
+            : profile.role === 'lecturer'
+              ? '/lecturer'
+              : '/dashboard'
+        );
+        return;
+      }
+      setSuccess(true);
+    } catch (err) {
+      setError(
+        err?.code === '23505'
+          ? isLecturer
+            ? 'That Staff ID is already registered.'
+            : 'That matric number is already registered.'
+          : err.message || 'Could not create account.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Shell
+      title="Create your account"
+      subtitle="Register to access FOSSA academic resources and updates."
+      footer={
+        <>
+          Already registered?{' '}
+          <Link to="/login" className="font-bold text-indigo-700 dark:text-indigo-300">
+            Sign in
+          </Link>
+        </>
+      }
+    >
+      {success ? (
+        <div
+          role="status"
+          className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"
+        >
+          <ShieldCheck size={24} />
+          <h2 className="mt-3 text-lg font-black">Account created</h2>
+          <p className="mt-2 text-sm leading-6">
+            Your FOSSA account has been created.{' '}
+            {isLecturer
+              ? 'Your lecturer application has been submitted with status Pending. You will have standard student access until an authorized administrator approves your application.'
+              : 'You can sign in now.'}
+          </p>
+          <Link
+            to="/login"
+            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-4 py-3 text-sm font-bold text-white"
+          >
+            Go to sign in <ArrowRight size={16} />
+          </Link>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          {/* Role selector first so ID/level fields adapt immediately */}
+          <fieldset>
+            <legend className="mb-2 text-sm font-bold">I am joining as</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[
+                {
+                  value: 'student',
+                  label: 'Student',
+                  note: 'Academic resources and student tools',
+                  icon: GraduationCap,
+                },
+                {
+                  value: 'lecturer',
+                  label: 'Lecturer',
+                  note: 'Request teaching and lecturer access',
+                  icon: BookOpen,
+                },
+              ].map(({ value, label, note, icon: Icon }) => (
+                <button
+                  type="button"
+                  key={value}
+                  onClick={() => {
+                    setRole(value);
+                    setUniqueId('');
+                  }}
+                  className={
+                    'rounded-xl border p-3 text-left transition ' +
+                    (role === value
+                      ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/15 dark:bg-indigo-950/40'
+                      : 'border-slate-200 dark:border-slate-700')
+                  }
+                >
+                  <span className="flex items-center gap-2 font-bold">
+                    <Icon size={18} className="text-indigo-600" />
+                    {label}
+                  </span>
+                  <span className="mt-1 block text-xs leading-5 text-slate-500">{note}</span>
+                </button>
+              ))}
+            </div>
+            {isLecturer && (
+              <p className="mt-2 text-xs leading-5 text-amber-700 dark:text-amber-300">
+                Lecturer accounts require administrator approval. Your application will be marked pending and you will not have lecturer permissions until approved.
+              </p>
+            )}
+          </fieldset>
+
+          {/* Profile Picture */}
+          <div>
+            <span className="block text-sm font-bold">Profile picture *</span>
+            <div className="mt-1.5 flex items-center gap-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/60">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-indigo-200 bg-indigo-100 text-xs font-bold text-indigo-600 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                {photoPreview ? (
+                  <img src={photoPreview} alt="Profile preview" className="h-full w-full object-cover" />
+                ) : (
+                  'Photo'
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <label className="inline-flex cursor-pointer items-center rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700">
+                  {photoFile ? 'Change photo' : 'Upload face photo'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handlePhotoChange}
+                    className="hidden"
+                  />
+                </label>
+                <p className="mt-1.5 text-[11px] font-semibold leading-snug text-amber-700 dark:text-amber-300">
+                  Upload a clear photo of your actual face — do not use random pictures, avatars, or logos.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <label className="block text-sm font-bold">
+            Full name
+            <input
+              className={field}
+              autoComplete="name"
+              required
+              maxLength={100}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your full name"
+            />
+          </label>
+
+          {/* Unique ID: Matric number (Student) or Staff ID (Lecturer) */}
+          <label className="block text-sm font-bold">
+            {isLecturer ? 'Staff ID' : 'Matric number'}
+            <input
+              className={field + ' uppercase'}
+              autoComplete="off"
+              required
+              maxLength={32}
+              minLength={4}
+              value={uniqueId}
+              onChange={(e) => setUniqueId(e.target.value.toUpperCase())}
+              placeholder={isLecturer ? 'e.g. AU/STF/SCI/0142' : 'e.g. AU/CSC/23/0123'}
+            />
+            <span className="mt-1 block text-xs font-normal text-slate-500">
+              {isLecturer
+                ? 'Enter your official university Staff ID. Each Staff ID can only be registered once.'
+                : 'Enter your official university matriculation number. Each matric number can only be registered once.'}
+            </span>
+          </label>
+
+          {/* Department & Level */}
+          <div className={isLecturer ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-2'}>
+            <label className="block text-sm font-bold">
+              Department
+              <select
+                className={field}
+                required
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+              >
+                {FOSSA_DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {!isLecturer && (
+              <label className="block text-sm font-bold">
+                Current level
+                <select
+                  className={field}
+                  required
+                  value={level}
+                  onChange={(e) => setLevel(e.target.value)}
+                >
+                  {FOSSA_LEVELS.map((lv) => (
+                    <option key={lv} value={lv}>
+                      {lv} Level
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-[11px] font-normal text-slate-500">
+                  Your level will update when the semester/session ends.
+                </span>
+              </label>
+            )}
+          </div>
+
+          <label className="block text-sm font-bold">
+            Email address
+            <input
+              className={field}
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+            />
+          </label>
+
+          <label className="block text-sm font-bold">
+            Password
+            <span className="relative mt-1.5 block">
+              <input
+                className={field + ' mt-0 pr-12'}
+                type={show ? 'text' : 'password'}
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 8 characters"
+              />
+              <button
+                type="button"
+                onClick={() => setShow(!show)}
+                aria-label={show ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+              >
+                {show ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </span>
+          </label>
+
+          <label className="block text-sm font-bold">
+            Confirm password
+            <input
+              className={field}
+              type="password"
+              autoComplete="new-password"
+              required
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              placeholder="Enter password again"
+            />
+          </label>
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300"
+            >
+              {error}
+            </p>
+          )}
+
+          <button
+            disabled={busy || !supabase}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-3.5 font-bold text-white hover:bg-indigo-800 disabled:opacity-60"
+          >
+            {busy ? 'Creating account…' : 'Create account'}
+            <ArrowRight size={17} />
+          </button>
+
+          <p className="text-center text-xs leading-5 text-slate-400">
+            Super admin accounts can only be created and assigned by the site owner, never through public sign-up.
+          </p>
+        </form>
+      )}
+    </Shell>
+  );
+}

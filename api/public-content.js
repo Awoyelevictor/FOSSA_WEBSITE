@@ -16,7 +16,10 @@ export default async function publicContentHandler(req, res) {
       .select('id,content_type,payload,published,created_at,updated_at')
       .eq('content_type', type).eq('published', true).order('updated_at', { ascending: false });
     if (error) throw error;
-    return send(res, 200, { items: (data || []).map(item => {
+    const filtered = type === 'site-content'
+      ? (data || []).filter(item => !/semester calendar/i.test(String(item.payload?.category || '')))
+      : (data || []);
+    return send(res, 200, { items: filtered.map(item => {
       const payload = { ...(item.payload || {}) };
       // Executive account emails are private admin metadata, never public profile fields.
       if (type === 'site-content') delete payload.account_email;

@@ -4,6 +4,7 @@ import path from "path";
 import { randomUUID } from "node:crypto";
 import { createServer as createViteServer } from "vite";
 import adminHandler from "./api/admin.js";
+import adminUploadHandler from "./api/admin-upload.js";
 import profileHandler from "./api/auth/profile.js";
 import academicHandler from "./api/academic.js";
 import publicContentHandler from "./api/public-content.js";
@@ -35,6 +36,7 @@ async function startServer() {
   app.all("/api/academic", academicHandler);
   app.all("/api/academic/*", academicHandler);
   app.all("/api/admin", adminHandler);
+  app.all("/api/admin-upload", adminUploadHandler);
   app.all("/api/admin/*", adminHandler);
   app.all("/api/public/content", publicContentHandler);
   app.all("/api/lecturer", lecturerHandler);

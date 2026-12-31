@@ -53,12 +53,12 @@ export default async function lecturerUploadHandler(req, res) {
     if (authError || !auth?.user) return send(res, 401, { error: 'Your session has expired. Please sign in again.' });
 
     const { data: profile, error: roleError } = await db.from('fossa_user_roles')
-      .select('role').eq('user_id', auth.user.id).maybeSingle();
+      .select('role,approval_status').eq('user_id', auth.user.id).maybeSingle();
     if (roleError) {
       console.error('Lecturer upload role lookup failed:', roleError.message);
       return send(res, 503, { error: 'Could not verify your FOSSA role.' });
     }
-    if (profile?.role !== 'lecturer') return send(res, 403, { error: 'Only approved lecturers can upload academic files.' });
+    if (profile?.role !== 'lecturer' || profile?.approval_status !== 'approved') return send(res, 403, { error: 'Only approved lecturers can upload academic files.' });
 
     const chunks = [];
     let total = 0;

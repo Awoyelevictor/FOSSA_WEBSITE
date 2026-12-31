@@ -19,12 +19,12 @@ export default async function lecturerHandler(req, res) {
     const { data: auth, error: authError } = await db.auth.getUser(token);
     if (authError || !auth?.user) return send(res, 401, { error: 'Your session has expired. Please sign in again.' });
     const user = auth.user;
-    const { data: profile, error: roleError } = await db.from('fossa_user_roles').select('role,display_name').eq('user_id', user.id).maybeSingle();
+    const { data: profile, error: roleError } = await db.from('fossa_user_roles').select('role,display_name,approval_status').eq('user_id', user.id).maybeSingle();
     if (roleError) {
       console.error('Lecturer role lookup failed:', roleError.message);
       return send(res, 503, { error: 'Could not verify your FOSSA role.' });
     }
-    if (profile?.role !== 'lecturer') return send(res, 403, { error: 'This area is only available to approved lecturer accounts.' });
+    if (profile?.role !== 'lecturer' || profile?.approval_status !== 'approved') return send(res, 403, { error: 'This area is only available to approved lecturer accounts.' });
 
     if (req.method === 'GET') {
       const { data, error } = await db.from('fossa_content_items')
@@ -44,8 +44,14 @@ export default async function lecturerHandler(req, res) {
       const urlValue = String(body.url || '').trim();
       const category = String(body.category || '').trim();
       const courseCode = String(body.courseCode || '').trim();
-      const department = String(body.department || '').trim();
-      const level = body.level === '' || body.level == null ? null : Number(body.level);
+      const rawAudience = String(body.audience || '').trim().toLowerCase();
+      const rawDepartment = String(body.department || '').trim();
+      const rawLevel = String(body.level ?? '').trim();
+      const isAllAudience = rawAudience === 'all';
+      const department = isAllAudience || /^all(\s+departments)?$/i.test(rawDepartment) ? '' : rawDepartment;
+      const levelStr = isAllAudience || !rawLevel || /^all(\s+levels)?$/i.test(rawLevel) ? '' : rawLevel.replace(/\D/g, '');
+      const level = levelStr ? Number(levelStr) : null;
+      const audience = isAllAudience || (!department && level === null) ? 'all' : 'targeted';
       const year = String(body.year || '').trim();
       const fileName = String(body.fileName || '').trim().slice(0, 240);
       const filePath = String(body.filePath || '').trim().slice(0, 500);
@@ -64,8 +70,8 @@ export default async function lecturerHandler(req, res) {
       }
 
       const payload = contentType === 'resources'
-        ? { title, description, url: urlValue, file_name: fileName, file_path: filePath, file_size: fileSize, file_type: fileType, category, type: category, course_code: courseCode, course: courseCode, department, level: level || '', year, submitted_by: profile.display_name || user.user_metadata?.display_name || user.email || 'Lecturer' }
-        : { title, description, message: description, url: urlValue || '', attachment_url: urlValue || '', file_name: fileName, file_path: filePath, file_size: fileSize, file_type: fileType, category: 'Lecturer Notice', submitted_by: profile.display_name || user.user_metadata?.display_name || user.email || 'Lecturer' };
+        ? { title, description, url: urlValue, file_name: fileName, file_path: filePath, file_size: fileSize, file_type: fileType, category, type: category, course_code: courseCode, course: courseCode, audience, department, level: level || '', year, submitted_by: profile.display_name || user.user_metadata?.display_name || user.email || 'Lecturer' }
+        : { title, description, message: description, url: urlValue || '', attachment_url: urlValue || '', file_name: fileName, file_path: filePath, file_size: fileSize, file_type: fileType, category: 'Lecturer Notice', audience, department, level: level || '', submitted_by: profile.display_name || user.user_metadata?.display_name || user.email || 'Lecturer' };
 
       const { data, error } = await db.from('fossa_content_items')
         .insert({ content_type: contentType, payload, published: false, created_by: user.id, updated_by: user.id })
@@ -74,7 +80,7 @@ export default async function lecturerHandler(req, res) {
       await db.from('fossa_admin_audit_logs').insert({
         actor_id: user.id, actor_email: user.email, action: 'submit_for_review',
         entity_type: contentType, entity_id: data.id,
-        details: { title, category: category || 'Lecturer Notice' }
+        details: { title, category: category || 'Lecturer Notice', audience, department: department || 'All Departments', level: level || 'All Levels' }
       });
       return send(res, 201, { item: data, message: 'Submitted for administrator review. Students will see it after an administrator publishes it.' });
     }

@@ -13,11 +13,33 @@ import { AnimateStaggerContainer, AnimateStaggerItem, AnimateIn, AnimatedText } 
 
 export const DashboardPage = () => {
   const [user, setUser] = useState(null);
+  const [roleInfo, setRoleInfo] = useState(null);
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getUser().then(({ data }) => setUser(data?.user || null));
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user || null));
-    return () => data.subscription.unsubscribe();
+    let active = true;
+    const loadRole = async (session) => {
+      if (!session?.access_token) return;
+      try {
+        const res = await fetch('/api/auth/profile', {
+          headers: { Authorization: 'Bearer ' + session.access_token },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (active && res.ok) setRoleInfo(data);
+      } catch {}
+    };
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setUser(data?.session?.user || null);
+      loadRole(data?.session);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user || null);
+      loadRole(session);
+    });
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
   }, []);
   const metadata = user?.user_metadata || {};
   const displayName = metadata.display_name || metadata.full_name || metadata.name || user?.email?.split('@')[0] || 'Student';
@@ -33,6 +55,16 @@ export const DashboardPage = () => {
       <AnimateIn direction="down" delay={0.05}><p className="mb-0.5 text-sm font-bold text-slate-700 dark:text-slate-300">Welcome back, {firstName}!</p><h1 className="text-3xl font-black tracking-tight text-slate-900 transition-colors duration-200 dark:text-white"><AnimatedText text="Your FOSSA dashboard" /></h1>{user?.email && <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{user.email}</p>}</AnimateIn>
       <Link to="/dashboard/profile" className="inline-flex w-fit items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300"><span aria-hidden="true">✎</span> Edit profile</Link>
     </div>
+    {roleInfo?.requested_role === 'lecturer' && roleInfo?.approval_status === 'pending' && (
+      <div role="status" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+        <strong>Lecturer application pending:</strong> Your request is awaiting review by an authorized FOSSA administrator. You have student access in the meantime.
+      </div>
+    )}
+    {roleInfo?.requested_role === 'lecturer' && roleInfo?.approval_status === 'rejected' && (
+      <div role="alert" className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+        <strong>Lecturer application rejected:</strong> Your account remains a student account. Contact FOSSA administration if you believe this is a mistake.
+      </div>
+    )}
     <AnimateStaggerContainer delay={0.06} className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
       {shortcuts.map(({label,path,icon:Icon,tone}) => <AnimateStaggerItem key={path}><Link to={path} className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-slate-100 bg-white p-3 shadow-sm transition-all duration-300 hover:border-indigo-500/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"><div className={`flex h-10 w-10 items-center justify-center rounded-2xl ${tone==='emerald'?'bg-emerald-50 dark:bg-emerald-900/30':tone==='orange'?'bg-orange-50 dark:bg-orange-900/30':tone==='purple'?'bg-purple-50 dark:bg-purple-900/30':'bg-indigo-50 dark:bg-indigo-900/30'}`}><Icon className={`h-5 w-5 ${tone==='emerald'?'text-emerald-600 dark:text-emerald-400':tone==='orange'?'text-orange-600 dark:text-orange-400':tone==='purple'?'text-purple-600 dark:text-purple-400':'text-indigo-600 dark:text-indigo-400'}`} animateOnHover={true} animateOnTap={true} /></div><span className="text-[0.7rem] font-bold text-slate-700 dark:text-slate-300">{label}</span></Link></AnimateStaggerItem>)}
     </AnimateStaggerContainer>

@@ -1,66 +1,130 @@
-import React, { useState, useEffect } from 'react';
-import { getEvents, saveEvents } from '../utils/store';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { supabase } from '../lib/adminApi';
+import { getEvents as fetchEvents, setEventRegistration } from '../lib/eventsApi';
+import { eventDateLabel, isEventPast } from '../lib/eventUtils';
 
 export const UpcomingEvents = () => {
-    const [events, setEvents] = useState([]);
+  const [session, setSession] = useState(null);
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState('');
+  const [error, setError] = useState('');
 
-    useEffect(() => {
-        const updateList = () => {
-            const raw = getEvents();
-            // Take top 3 for dashboard list
-            setEvents(raw.slice(0, 3));
-        };
-        updateList();
-        window.addEventListener('fossa_store_update', updateList);
-        return () => {
-            window.removeEventListener('fossa_store_update', updateList);
-        };
-    }, []);
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => data.subscription.unsubscribe();
+  }, []);
 
-    const handleRegister = (id) => {
-        const allEvs = getEvents();
-        const updated = allEvs.map((ev) => 
-            ev.id === id ? { ...ev, registered: !ev.registered } : ev
-        );
-        saveEvents(updated);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchEvents(session)
+      .then((res) => {
+        if (!active) return;
+        const upcoming = (res.items || []).filter((ev) => !isEventPast(ev.date));
+        setEvents(upcoming.slice(0, 3));
+        setError('');
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Could not load events.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
     };
+  }, [session]);
 
-    return (
-        <section className="flex flex-col h-full bg-transparent pt-2">
-            <div className="flex justify-between items-center mb-4 px-1">
-                <h2 className="text-[1.05rem] font-bold text-slate-900 dark:text-white">Upcoming Events</h2>
-                <a href="/dashboard/events" className="text-xs text-indigo-600 dark:text-indigo-400 font-bold hover:underline">View All</a>
+  const handleToggle = async (ev) => {
+    if (!session?.access_token) {
+      setError('Sign in to register for events.');
+      return;
+    }
+    setSavingId(ev.id);
+    setError('');
+    try {
+      await setEventRegistration(ev.id, !ev.registered, session);
+      setEvents((prev) =>
+        prev.map((item) => (item.id === ev.id ? { ...item, registered: !item.registered } : item))
+      );
+    } catch (err) {
+      setError(err.message || 'Could not update registration.');
+    } finally {
+      setSavingId('');
+    }
+  };
+
+  return (
+    <section className="flex h-full flex-col bg-transparent pt-2">
+      <div className="mb-4 flex items-center justify-between px-1">
+        <h2 className="text-[1.05rem] font-bold text-slate-900 dark:text-white">Upcoming Events</h2>
+        <Link
+          to="/dashboard/events"
+          className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+        >
+          View All
+        </Link>
+      </div>
+
+      {error && (
+        <p className="mb-2 rounded-xl bg-amber-50 p-2.5 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          {error}
+        </p>
+      )}
+
+      <div className="flex flex-grow flex-col gap-3">
+        {loading ? (
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 text-center text-xs text-slate-400 dark:border-slate-800 dark:bg-slate-900">
+            Loading events…
+          </div>
+        ) : events.length > 0 ? (
+          events.map((e) => (
+            <div
+              key={e.id}
+              className="relative flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-3 text-left shadow-sm transition hover:border-indigo-200 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <img
+                src={e.image || '/logo.png'}
+                onError={(evt) => {
+                  evt.currentTarget.onerror = null;
+                  evt.currentTarget.src = '/logo.png';
+                }}
+                className="h-14 w-16 shrink-0 rounded-xl bg-slate-50 object-cover dark:bg-slate-800"
+                alt=""
+              />
+              <div className="min-w-0 flex-1 pr-2">
+                <h3 className="truncate text-[0.8rem] font-extrabold leading-tight text-slate-900 dark:text-white">
+                  {e.title || 'FOSSA Event'}
+                </h3>
+                <p className="mt-0.5 truncate text-[0.65rem] font-medium text-slate-500 dark:text-slate-400">
+                  {eventDateLabel(e.date)}
+                  {e.venue ? ` · ${e.venue}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingId === e.id}
+                onClick={() => handleToggle(e)}
+                className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[0.65rem] font-bold transition disabled:opacity-50 ${
+                  e.registered
+                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400'
+                    : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400'
+                }`}
+              >
+                {savingId === e.id ? '…' : e.registered ? 'Registered' : 'Register'}
+              </button>
             </div>
-            <div className="flex flex-col gap-3 flex-grow">
-                {events.length > 0 ? (
-                    events.map((e, i) => (
-                        <div key={i} className="flex p-3 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl shadow-sm gap-3 items-end md:items-center relative cursor-pointer hover:border-indigo-200 text-left">
-                            <img src={e.image || "https://images.unsplash.com/photo-1543269865-cbf427effbad?q=80&w=400&h=250&auto=format&fit=crop"} className="w-[5.5rem] h-[4rem] rounded-xl object-cover flex-shrink-0" alt="Event" referrerPolicy="no-referrer" />
-                            <div className="flex-grow min-w-0 pr-16 self-start mt-0.5">
-                                <h3 className="font-extrabold text-[0.8rem] text-slate-900 dark:text-white leading-tight mb-1">{e.title}</h3>
-                                <p className="text-[0.65rem] font-medium text-slate-500 dark:text-slate-400 leading-tight pr-4 truncate">{e.description}</p>
-                            </div>
-                            <button 
-                                onClick={(evt) => {
-                                    evt.stopPropagation();
-                                    handleRegister(e.id);
-                                }}
-                                className={`absolute bottom-3 right-3 px-3 py-1.5 text-[0.65rem] font-bold rounded-lg transition-all ${
-                                    e.registered 
-                                        ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
-                                        : 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100'
-                                }`}
-                            >
-                                {e.registered ? 'Registered ✓' : 'Register'}
-                            </button>
-                        </div>
-                    ))
-                ) : (
-                    <div className="p-6 text-center text-xs text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
-                        No upcoming events listed.
-                    </div>
-                )}
-            </div>
-        </section>
-    );
+          ))
+        ) : (
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-center text-xs text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500">
+            No upcoming events listed yet.
+          </div>
+        )}
+      </div>
+    </section>
+  );
 };

@@ -221,7 +221,7 @@ export default async function electionsHandler(req, res) {
       if (election.status !== 'published' || Date.now() < new Date(election.registration_starts_at).getTime() || Date.now() >= new Date(election.registration_ends_at).getTime()) {
         return send(res, 409, { error: 'Candidate registration is not open.' });
       }
-      const postId = clean(req.body?.postId), manifesto = clean(req.body?.manifesto);
+      const postId = clean(req.body?.postId), manifesto = clean(req.body?.manifesto), photoPath = clean(req.body?.photoPath) || null;
       if (!postId || manifesto.length > 5000) return send(res, 400, { error: 'Choose a post and keep the manifesto under 5,000 characters.' });
       const { data: post } = await db.from('fossa_election_posts').select('id').eq('id', postId).eq('election_id', electionId).maybeSingle();
       if (!post) return send(res, 400, { error: 'Choose a valid post for this election.' });
