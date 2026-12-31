@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { BookOpen, Bell, CalendarDays, FileText, LogOut, Plus, RefreshCw, Send, Trash2, UploadCloud, ExternalLink, Clock3, CheckCircle2, XCircle } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { BookOpen, Bell, CalendarDays, FileText, LogOut, Plus, RefreshCw, Send, Trash2, UploadCloud, ExternalLink, Clock3, CheckCircle2, XCircle, Users } from 'lucide-react';
 import { supabase } from '../lib/adminApi';
 import { FOSSA_DEPARTMENTS, FOSSA_LEVELS, getAudienceLabel, isGeneralResource } from '../lib/resourceTargeting';
 
@@ -120,7 +120,7 @@ export default function LecturerDashboardPage() {
     <div className="mx-auto max-w-7xl">
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-7">
         <div className="flex items-center gap-4"><img src="/logo.png" alt="FOSSA" className="h-12 w-12 rounded-xl object-contain"/><div><p className="text-xs font-extrabold uppercase tracking-[.2em] text-indigo-600">FOSSA • Lecturer workspace</p><h1 className="mt-1 text-2xl font-black sm:text-3xl">Lecturer Dashboard</h1><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Welcome{profile?.display_name ? ', ' + profile.display_name : ''}. Manage academic materials and notices.</p></div></div>
-        <div className="flex gap-2"><button onClick={load} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"><RefreshCw size={16}/>Refresh</button><button onClick={logout} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3 py-2.5 text-sm font-bold text-white dark:bg-white dark:text-slate-900"><LogOut size={16}/>Sign out</button></div>
+        <div className="flex flex-wrap gap-2"><Link to="/community" className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-300"><Users size={16}/>Community</Link><button onClick={load} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-bold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"><RefreshCw size={16}/>Refresh</button><button onClick={logout} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3 py-2.5 text-sm font-bold text-white dark:bg-white dark:text-slate-900"><LogOut size={16}/>Sign out</button></div>
       </header>
 
       {error && <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">{error}</div>}

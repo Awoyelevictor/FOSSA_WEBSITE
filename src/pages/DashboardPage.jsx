@@ -9,6 +9,7 @@ import { RecentlyAddedResources } from '../components/RecentlyAddedResources';
 import { Clock as Calendar } from '../components/animate-ui/icons/clock';
 import { ClipboardList as FileText } from '../components/animate-ui/icons/clipboard-list';
 import { Bell } from '../components/animate-ui/icons/bell';
+import { Users } from '../components/animate-ui/icons/users';
 import { AnimateStaggerContainer, AnimateStaggerItem, AnimateIn, AnimatedText } from '../components/AnimateLoad';
 
 export const DashboardPage = () => {
@@ -45,6 +46,7 @@ export const DashboardPage = () => {
   const displayName = metadata.display_name || metadata.full_name || metadata.name || user?.email?.split('@')[0] || 'Student';
   const firstName = displayName.trim().split(/\s+/)[0] || 'Student';
   const shortcuts = [
+    { label: 'Community', path: '/community', icon: Users, tone: 'indigo' },
     { label: 'Events', path: '/dashboard/events', icon: Calendar, tone: 'indigo' },
     { label: 'Resources', path: '/dashboard/resources', icon: FileText, tone: 'emerald' },
     { label: 'Notices', path: '/dashboard/announcements', icon: Bell, tone: 'orange' },
@@ -65,7 +67,7 @@ export const DashboardPage = () => {
         <strong>Lecturer application rejected:</strong> Your account remains a student account. Contact FOSSA administration if you believe this is a mistake.
       </div>
     )}
-    <AnimateStaggerContainer delay={0.06} className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <AnimateStaggerContainer delay={0.06} className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
       {shortcuts.map(({label,path,icon:Icon,tone}) => <AnimateStaggerItem key={path}><Link to={path} className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-slate-100 bg-white p-3 shadow-sm transition-all duration-300 hover:border-indigo-500/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"><div className={`flex h-10 w-10 items-center justify-center rounded-2xl ${tone==='emerald'?'bg-emerald-50 dark:bg-emerald-900/30':tone==='orange'?'bg-orange-50 dark:bg-orange-900/30':tone==='purple'?'bg-purple-50 dark:bg-purple-900/30':'bg-indigo-50 dark:bg-indigo-900/30'}`}><Icon className={`h-5 w-5 ${tone==='emerald'?'text-emerald-600 dark:text-emerald-400':tone==='orange'?'text-orange-600 dark:text-orange-400':tone==='purple'?'text-purple-600 dark:text-purple-400':'text-indigo-600 dark:text-indigo-400'}`} animateOnHover={true} animateOnTap={true} /></div><span className="text-[0.7rem] font-bold text-slate-700 dark:text-slate-300">{label}</span></Link></AnimateStaggerItem>)}
     </AnimateStaggerContainer>
     <AnimateStaggerContainer delay={0.08} className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3"><AnimateStaggerItem className="lg:col-span-2"><QuickAccess /></AnimateStaggerItem><AnimateStaggerItem><GPAOverview /></AnimateStaggerItem></AnimateStaggerContainer>

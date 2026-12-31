@@ -5,6 +5,7 @@ import { ClipboardList as FileText } from './animate-ui/icons/clipboard-list';
 import { Clock as Calendar } from './animate-ui/icons/clock';
 import { Bell } from './animate-ui/icons/bell';
 import { User } from './animate-ui/icons/user';
+import { Users } from './animate-ui/icons/users';
 import { Settings } from './animate-ui/icons/settings';
 import { MessageCircleQuestion as HelpCircle } from './animate-ui/icons/message-circle-question';
 import { LogOut } from './animate-ui/icons/log-out';
@@ -23,6 +24,7 @@ const quickAccessLinks = [
 ];
 
 const otherLinks = [
+  { icon: Users, label: 'Community', path: '/community' },
   { icon: User, label: 'Profile', path: '/dashboard/profile' },
   { icon: Settings, label: 'Settings', path: '/dashboard/settings' },
   { icon: HelpCircle, label: 'Help & Support', path: '/dashboard/help' },

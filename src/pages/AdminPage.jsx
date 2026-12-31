@@ -66,7 +66,10 @@ const empty = {
 };
 
 const inputCls =
-  'mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white';
+  'mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#5E4BFF] focus:bg-white focus:ring-2 focus:ring-[#5E4BFF]/20 dark:border-white/10 dark:bg-[#14141F] dark:text-white dark:focus:bg-[#1A1A29]';
+
+const cardCls =
+  'rounded-2xl border border-slate-200/80 bg-white shadow-sm transition-colors dark:border-white/10 dark:bg-[#222230]';
 
 export const AdminPage = () => {
   const navigate = useNavigate();
@@ -193,15 +196,17 @@ export const AdminPage = () => {
           const contentPromise = Promise.all(
             Object.keys(meta).map(async (t) => [t, (await adminRequest('content/' + t)).items || []])
           );
-          const [groups, usersRes, auditRes] = await Promise.all([
+          const [groups, usersRes, auditRes, appsRes] = await Promise.all([
             contentPromise,
             isAdminRole ? adminRequest('users').catch(() => ({ users: [] })) : Promise.resolve({ users: [] }),
             isAdminRole ? adminRequest('audit').catch(() => ({ logs: [] })) : Promise.resolve({ logs: [] }),
+            isAdminRole ? adminRequest('lecturer-applications').catch(() => ({ applications: [] })) : Promise.resolve({ applications: [] }),
           ]);
           setItems(groups.flatMap(([t, a]) => a.map((x) => ({ ...x, content_type: t }))));
           if (isAdminRole) {
             setUsers(usersRes.users || []);
             setLogs(auditRes.logs || []);
+            setApplications(appsRes.applications || []);
           }
         } else {
           setItems((await adminRequest('content/' + section)).items || []);
@@ -340,11 +345,12 @@ export const AdminPage = () => {
   };
 
   const togglePublished = async (item) => {
+    const itemType = item.content_type || active;
     setPublishingId(item.id);
     setError('');
     setNotice('');
     try {
-      await adminRequest('content/' + active + '/' + item.id, {
+      await adminRequest('content/' + itemType + '/' + item.id, {
         method: 'PATCH',
         body: { published: !item.published },
       });
@@ -358,9 +364,10 @@ export const AdminPage = () => {
   };
 
   const remove = async (item) => {
+    const itemType = item.content_type || active;
     if (!confirm('Delete “' + (item.payload?.title || 'this item') + '”?')) return;
     try {
-      await adminRequest('content/' + active + '/' + item.id, { method: 'DELETE' });
+      await adminRequest('content/' + itemType + '/' + item.id, { method: 'DELETE' });
       setNotice('Deleted.');
       await load(active);
     } catch (e) {
@@ -425,7 +432,7 @@ export const AdminPage = () => {
           ? 'Application approved. User role updated to lecturer.'
           : 'Application rejected. User remains a student.'
       );
-      await load('applications');
+      await load(active === 'overview' ? 'overview' : 'applications');
     } catch (e) {
       setError(e.message || `Could not ${label} application.`);
     } finally {
@@ -576,102 +583,146 @@ export const AdminPage = () => {
             ? 'Activity'
             : current?.[0] || 'Admin';
 
+  const pendingAppsCount = applications.filter(
+    (a) => (a.approval_status || (a.role === 'lecturer' ? 'approved' : 'pending')) === 'pending'
+  ).length;
+  const draftResourcesCount = items.filter(
+    (i) => i.content_type === 'resources' && !i.published
+  ).length;
+  const totalPendingCount = pendingAppsCount + (active === 'overview' ? draftResourcesCount : 0);
+  const adminDisplayName = session.user.user_metadata?.display_name || String(session.user.email || 'Admin').split('@')[0];
+  const adminInitials = adminDisplayName
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'AD';
+
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="flex h-screen overflow-hidden bg-[#F4F6FA] text-slate-900 transition-colors dark:bg-[#14141F] dark:text-slate-100">
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/50 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Simple Sidebar */}
+      {/* Deep Navy/Purple Sidebar (#1A163A in BOTH themes) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:static lg:translate-x-0 transition-transform duration-200 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-white/10 bg-[#1A163A] text-slate-200 shadow-2xl transition-transform duration-300 ease-in-out lg:static lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-          <Link to="/" className="flex items-center gap-2.5">
-            <img src="/logo.png" alt="FOSSA" className="h-8 w-8 object-contain" />
-            <span className="text-base font-black tracking-tight text-slate-900 dark:text-white">
-              FOSSA Admin
-            </span>
+        {/* Brand */}
+        <div className="flex items-center justify-between border-b border-white/10 px-5 py-5">
+          <Link to="/" className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#5E4BFF] to-[#3B2B87] p-1.5 shadow-lg shadow-[#5E4BFF]/30 ring-2 ring-white/15">
+              <img src="/logo.png" alt="FOSSA" className="h-full w-full object-contain" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-base font-extrabold leading-none tracking-tight text-white">
+                FOSSA
+              </p>
+              <p className="mt-1 truncate text-[11px] text-indigo-200/75">
+                Admin Portal • Adeleke
+              </p>
+            </div>
           </Link>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-1 text-slate-400 lg:hidden"
+            className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 lg:hidden"
             aria-label="Close menu"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+        {/* Navigation */}
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {visibleNav.map(({ id, label, icon: Icon }) => {
             const isActive = active === id;
+            const badgeCount =
+              id === 'applications'
+                ? pendingAppsCount
+                : id === 'resources'
+                  ? draftResourcesCount
+                  : 0;
             return (
               <button
                 key={id}
                 type="button"
                 onClick={() => goTo(id)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold transition ${
+                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-all ${
                   isActive
-                    ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                    ? 'bg-gradient-to-r from-[#5E4BFF] to-[#3B2B87] text-white shadow-lg shadow-[#5E4BFF]/25'
+                    : 'text-indigo-100/75 hover:bg-white/10 hover:text-white'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" animateOnHover={true} animateOnTap={true} />
-                <span>{label}</span>
+                <Icon className="h-4.5 w-4.5 shrink-0" animateOnHover={true} animateOnTap={true} />
+                <span className="truncate">{label}</span>
+                {badgeCount > 0 && (
+                  <span className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-slate-900">
+                    {badgeCount}
+                  </span>
+                )}
               </button>
             );
           })}
 
           {isAdmin && (
-            <div className="mt-4 space-y-1 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <div className="mt-4 space-y-1 border-t border-white/10 pt-4">
               <button
                 type="button"
                 onClick={() => navigate('/admin/academic')}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2 text-left text-xs font-medium text-indigo-200/70 transition hover:bg-white/10 hover:text-white"
               >
-                <ExternalLink size={15} />
+                <ExternalLink size={14} />
                 <span>Level Advisors</span>
               </button>
               <button
                 type="button"
                 onClick={() => navigate('/elections')}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2 text-left text-xs font-medium text-indigo-200/70 transition hover:bg-white/10 hover:text-white"
               >
-                <ExternalLink size={15} />
+                <ExternalLink size={14} />
                 <span>Elections</span>
               </button>
               <Link
-                to="/"
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                to="/community"
+                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2 text-left text-xs font-medium text-indigo-200/70 transition hover:bg-white/10 hover:text-white"
               >
-                <ExternalLink size={15} />
+                <Users className="h-3.5 w-3.5" animateOnHover={true} />
+                <span>Community</span>
+              </Link>
+              <Link
+                to="/"
+                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2 text-left text-xs font-medium text-indigo-200/70 transition hover:bg-white/10 hover:text-white"
+              >
+                <ExternalLink size={14} />
                 <span>Public Site</span>
               </Link>
             </div>
           )}
         </nav>
 
-        <div className="border-t border-slate-100 p-3 dark:border-slate-800">
-          <div className="mb-2 px-3">
-            <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-200">
-              {session.user.email}
+        {/* Sidebar Footer */}
+        <div className="space-y-2 border-t border-white/10 p-3">
+          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-200/75">
+              Academic Session
             </p>
-            <p className="text-[11px] capitalize text-slate-500 dark:text-slate-400">
-              {String(verifiedRole).replace('_', ' ')}
+            <p className="mt-0.5 text-xs font-semibold text-white">
+              2026 / 2027 • Harmattan
             </p>
           </div>
           <button
             type="button"
             onClick={logout}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-red-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-red-400"
+            className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-300 transition-colors hover:bg-rose-500/15 hover:text-rose-200"
           >
-            <LogOut className="h-4 w-4" animateOnHover={true} animateOnTap={true} />
+            <LogOut className="h-4.5 w-4.5" animateOnHover={true} animateOnTap={true} />
             <span>Sign out</span>
           </button>
         </div>
@@ -679,54 +730,126 @@ export const AdminPage = () => {
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Clean Header */}
-        <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900 md:px-8">
-          <div className="flex items-center gap-3">
+        {/* Sticky Frosted Header */}
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur-md dark:border-white/10 dark:bg-[#222230]/85 sm:h-[72px] sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open menu"
-              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
+              className="rounded-xl bg-slate-100 p-2 text-slate-700 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <h1 className="text-lg font-bold text-slate-900 dark:text-white">{pageTitle}</h1>
+            <div className="hidden sm:block">
+              <h1 className="text-base font-bold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-lg">
+                {pageTitle}
+              </h1>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Faculty of Science Students&apos; Association
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* Center Global Search */}
+          <div className="mx-2 max-w-md flex-1">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search students, resources, events…"
+                className="w-full rounded-xl border border-transparent bg-slate-100/90 py-2 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#5E4BFF]/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#5E4BFF]/20 dark:bg-[#14141F] dark:text-white dark:focus:bg-[#1A1A29]"
+              />
+            </div>
+          </div>
+
+          {/* Right Controls */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {current && (
               <button
                 type="button"
                 onClick={() => {
                   setEditing(null);
                   setForm(empty);
+                  setUploadedNames({ image: '', url: '' });
                   setPublished(true);
                   setFormOpen((v) => !v);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                className="hidden items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#3B2B87] to-[#5E4BFF] px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-[#5E4BFF]/20 hover:opacity-95 sm:inline-flex"
               >
                 <Plus className="h-4 w-4" animateOnHover={true} />
                 <span>Add new</span>
               </button>
             )}
+
+            {/* Notifications */}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => goTo(pendingAppsCount > 0 ? 'applications' : 'resources')}
+                title="Pending reviews"
+                aria-label="Pending reviews"
+                className="relative rounded-xl bg-slate-100 p-2.5 text-slate-600 transition-colors hover:bg-slate-200 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+              >
+                <Bell className="h-4.5 w-4.5" animateOnHover={true} />
+                {totalPendingCount > 0 && (
+                  <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white ring-2 ring-white dark:ring-[#222230]">
+                    {totalPendingCount > 9 ? '9+' : totalPendingCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {/* Light / Dark Theme Pill Toggle */}
             <button
               type="button"
               onClick={toggleTheme}
+              title="Toggle Light / Dark Theme"
               aria-label="Toggle theme"
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100 p-1 transition-all dark:border-white/10 dark:bg-[#14141F]"
             >
-              {theme === 'dark' ? (
-                <Sun className="h-4 w-4" animateOnHover={true} />
-              ) : (
-                <Moon className="h-4 w-4" animateOnHover={true} />
-              )}
+              <span
+                className={`rounded-lg p-1.5 transition-all ${
+                  theme !== 'dark'
+                    ? 'bg-white text-amber-500 shadow-sm'
+                    : 'text-slate-400'
+                }`}
+              >
+                <Sun className="h-3.5 w-3.5" animateOnHover={true} />
+              </span>
+              <span
+                className={`rounded-lg p-1.5 transition-all ${
+                  theme === 'dark'
+                    ? 'bg-[#5E4BFF] text-white shadow-sm'
+                    : 'text-slate-400'
+                }`}
+              >
+                <Moon className="h-3.5 w-3.5" animateOnHover={true} />
+              </span>
             </button>
+
+            {/* Admin Profile Badge */}
+            <div className="flex items-center gap-2.5 border-l border-slate-200 pl-2.5 dark:border-white/10">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#3B2B87] to-[#5E4BFF] text-xs font-bold text-white ring-2 ring-[#5E4BFF]/30">
+                {adminInitials}
+              </div>
+              <div className="hidden leading-tight md:block">
+                <p className="max-w-[140px] truncate text-sm font-semibold text-slate-900 dark:text-white">
+                  {adminDisplayName}
+                </p>
+                <p className="text-[11px] capitalize text-slate-500 dark:text-slate-400">
+                  {String(verifiedRole || '').replace('_', ' ')}
+                </p>
+              </div>
+            </div>
           </div>
         </header>
 
         {/* Workspace */}
-        <main className="flex-1 overflow-y-auto px-4 py-6 md:px-8">
-          <div className="mx-auto max-w-5xl space-y-6">
+        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-[1600px] space-y-6">
             {(error || notice) && (
               <div
                 role="status"
@@ -756,12 +879,18 @@ export const AdminPage = () => {
             {/* OVERVIEW */}
             {active === 'overview' && (() => {
               const draftCount = items.length - publishedCount;
-              const pendingLecturers = users.filter(
-                (u) => u.requested_role === 'lecturer' && u.role !== 'lecturer'
-              ).length;
+              const pendingApps = applications.filter(
+                (a) => (a.approval_status || (a.role === 'lecturer' ? 'approved' : 'pending')) === 'pending'
+              );
+              const draftResources = items.filter(
+                (i) => i.content_type === 'resources' && !i.published
+              );
+              const publishedExecutives = items.filter(
+                (i) => i.content_type === 'site-content' && /executive/i.test(String(i.payload?.category || ''))
+              );
               const recentLogs = logs.slice(0, 5);
               const breakdown = [
-                { id: 'announcements', label: 'Announcements', count: counts.announcements || 0, bar: 'bg-indigo-600' },
+                { id: 'announcements', label: 'Announcements', count: counts.announcements || 0, bar: 'bg-[#5E4BFF]' },
                 { id: 'events', label: 'Events', count: counts.events || 0, bar: 'bg-violet-500' },
                 { id: 'resources', label: 'Resources', count: counts.resources || 0, bar: 'bg-emerald-500' },
                 { id: 'gallery', label: 'Gallery', count: counts.gallery || 0, bar: 'bg-amber-500' },
@@ -773,224 +902,362 @@ export const AdminPage = () => {
 
               return (
                 <div className="space-y-6">
-                  {/* Header Strip */}
-                  <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
-                          FOSSA Control Centre
+                  {/* Gradient Welcome Banner */}
+                  <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#3B2B87] via-[#4936a8] to-[#5E4BFF] p-6 text-white shadow-xl shadow-[#3B2B87]/20 sm:p-7">
+                    <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
+                    <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-widest text-indigo-200">
+                          FOSSA Admin Control Center
+                        </p>
+                        <h2 className="mt-1 text-2xl font-extrabold sm:text-3xl">
+                          Welcome back, {adminDisplayName}!
                         </h2>
-                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                          {String(verifiedRole || '').replace('_', ' ')}
-                        </span>
+                        <p className="mt-1.5 max-w-xl text-sm text-indigo-100/90">
+                          Manage students, approve lecturer applications and academic resources, publish announcements, and coordinate Faculty of Science events.
+                        </p>
                       </div>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Live summary across content, users, and recent administrative actions.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          goTo('announcements');
-                          setFormOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-indigo-700"
-                      >
-                        <Plus className="h-3.5 w-3.5" animateOnHover={true} />
-                        Announcement
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          goTo('events');
-                          setFormOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                      >
-                        <Plus className="h-3.5 w-3.5" animateOnHover={true} />
-                        Event
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => load('overview')}
-                        className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                      >
-                        {loading ? 'Refreshing…' : 'Refresh'}
-                      </button>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            goTo('resources');
+                            setForm({ ...empty, audience: 'all', department: '', level: '' });
+                            setPublished(true);
+                            setFormOpen(true);
+                          }}
+                          className="rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#3B2B87] shadow-md transition hover:bg-indigo-50"
+                        >
+                          + Upload Resource
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => load('overview')}
+                          className="rounded-xl border border-white/25 bg-white/10 px-3.5 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/20"
+                        >
+                          {loading ? 'Refreshing…' : 'Refresh'}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
-                  {/* KPI Row */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                          Total Content
-                        </span>
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-                          <Layers className="h-4 w-4" animateOnHover={true} />
-                        </span>
-                      </div>
-                      <p className="mt-3 text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-                        {items.length}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                          {publishedCount} published
-                        </span>{' '}
-                        · {draftCount} drafts
-                      </p>
-                    </div>
-
+                  {/* KPI Cards */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 sm:gap-5">
                     <button
                       type="button"
                       onClick={() => isAdmin && goTo('users')}
-                      className={`rounded-2xl border border-slate-200 bg-white p-5 text-left transition dark:border-slate-800 dark:bg-slate-900 ${
-                        isAdmin ? 'hover:border-indigo-400 cursor-pointer' : 'cursor-default'
+                      className={`${cardCls} p-5 text-left hover:-translate-y-0.5 hover:shadow-md ${
+                        isAdmin ? 'cursor-pointer' : 'cursor-default'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                          Registered Users
-                        </span>
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
-                          <Users className="h-4 w-4" animateOnHover={true} />
-                        </span>
-                      </div>
-                      <p className="mt-3 text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-                        {isAdmin ? users.length : '—'}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {isAdmin
-                          ? pendingLecturers > 0
-                            ? `${pendingLecturers} lecturer request(s) pending`
-                            : 'All role requests reviewed'
-                          : 'Admin access only'}
-                      </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => goTo('announcements')}
-                      className="cursor-pointer rounded-2xl border border-slate-200 bg-white p-5 text-left transition hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-900"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                          Notices &amp; Events
-                        </span>
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
-                          <Bell className="h-4 w-4" animateOnHover={true} />
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Total Users
+                          </p>
+                          <p className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                            {isAdmin ? users.length : '—'}
+                          </p>
+                          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                            {isAdmin ? 'Registered accounts' : 'Admin access only'}
+                          </p>
+                        </div>
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#5E4BFF]/15 text-[#5E4BFF]">
+                          <Users className="h-5.5 w-5.5" animateOnHover={true} />
                         </span>
                       </div>
-                      <p className="mt-3 text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-                        {(counts.announcements || 0) + (counts.events || 0)}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {counts.announcements || 0} notices · {counts.events || 0} events
-                      </p>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => goTo('resources')}
-                      className="cursor-pointer rounded-2xl border border-slate-200 bg-white p-5 text-left transition hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-900"
+                      className={`${cardCls} cursor-pointer p-5 text-left hover:-translate-y-0.5 hover:shadow-md`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                          Academic Resources
-                        </span>
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
-                          <ClipboardList className="h-4 w-4" animateOnHover={true} />
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Resources
+                          </p>
+                          <p className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                            {counts.resources || 0}
+                          </p>
+                          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                              {publishedCount} total live
+                            </span>{' '}
+                            · {draftCount} drafts
+                          </p>
+                        </div>
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                          <ClipboardList className="h-5.5 w-5.5" animateOnHover={true} />
                         </span>
                       </div>
-                      <p className="mt-3 text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-                        {counts.resources || 0}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Notes, past papers &amp; guides
-                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => goTo('events')}
+                      className={`${cardCls} cursor-pointer p-5 text-left hover:-translate-y-0.5 hover:shadow-md`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Events &amp; Notices
+                          </p>
+                          <p className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                            {(counts.events || 0) + (counts.announcements || 0)}
+                          </p>
+                          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                            {counts.events || 0} events · {counts.announcements || 0} notices
+                          </p>
+                        </div>
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400">
+                          <Bell className="h-5.5 w-5.5" animateOnHover={true} />
+                        </span>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => goTo(pendingApps.length > 0 ? 'applications' : 'resources')}
+                      className={`${cardCls} cursor-pointer p-5 text-left hover:-translate-y-0.5 hover:shadow-md`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Pending Approvals
+                          </p>
+                          <p className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                            {pendingApps.length + draftResources.length}
+                          </p>
+                          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                            {pendingApps.length} lecturer · {draftResources.length} resource(s)
+                          </p>
+                        </div>
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                          <Clock className="h-5.5 w-5.5" animateOnHover={true} />
+                        </span>
+                      </div>
                     </button>
                   </div>
 
-                  {/* Two-column Workspace */}
-                  <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
-                    {/* Recent Content Table */}
-                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-                      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
-                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                          Recent content
-                        </h3>
+                  {/* Quick Actions */}
+                  <div>
+                    <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Quick Actions
+                    </h3>
+                    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                      {[
+                        ['Upload Resource', 'Notes & past questions', 'resources', 'bg-[#5E4BFF]/15 text-[#5E4BFF]'],
+                        ['Post Announcement', 'Broadcast to students', 'announcements', 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+                        ['Create Event', 'Schedule seminar or week', 'events', 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+                        ['Add Executive', 'Update leadership team', 'site-content', 'bg-rose-500/15 text-rose-600 dark:text-rose-400'],
+                      ]
+                        .filter(([, , sectionId]) => sectionId !== 'site-content' || verifiedRole !== 'editor')
+                        .map(([title, sub, sectionId, iconStyle]) => (
+                          <button
+                            key={title}
+                            type="button"
+                            onClick={() => {
+                              goTo(sectionId);
+                              if (sectionId === 'site-content') {
+                                setForm({ ...empty, category: 'Executive — President' });
+                              }
+                              setPublished(true);
+                              setFormOpen(true);
+                            }}
+                            className={`${cardCls} group flex items-center gap-3.5 p-4 text-left hover:border-[#5E4BFF]/50 hover:shadow-md`}
+                          >
+                            <span
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg font-bold transition-transform group-hover:scale-105 ${iconStyle}`}
+                            >
+                              +
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                                {title}
+                              </p>
+                              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                {sub}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+
+                  {/* Main Grid: Pending Approvals + Recent Activity / Breakdown */}
+                  <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+                    {/* Left: Pending Approvals & Verification */}
+                    <section className={`${cardCls} overflow-hidden xl:col-span-2`}>
+                      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-white/10">
+                        <div>
+                          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                            Pending Approvals &amp; Verification
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Review lecturer requests and draft academic submissions before publishing
+                          </p>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => goTo('announcements')}
-                          className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                          onClick={() => goTo(pendingApps.length > 0 ? 'applications' : 'resources')}
+                          className="text-xs font-semibold text-[#5E4BFF] hover:underline"
                         >
-                          Manage all
+                          View All
                         </button>
                       </div>
+
                       {loading ? (
                         <p className="py-12 text-center text-sm text-slate-500">Loading…</p>
-                      ) : recentItems.length ? (
+                      ) : pendingApps.length === 0 && draftResources.length === 0 ? (
+                        <div className="py-12 text-center">
+                          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                            No pending approvals right now
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                            All lecturer applications and resource drafts have been reviewed.
+                          </p>
+                        </div>
+                      ) : (
                         <div className="overflow-x-auto">
                           <table className="w-full text-left text-sm">
-                            <thead className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+                            <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-white/5 dark:text-slate-400">
                               <tr>
-                                <th className="px-5 py-3">Title</th>
-                                <th className="px-5 py-3">Section</th>
-                                <th className="px-5 py-3">Status</th>
-                                <th className="px-5 py-3 text-right">Updated</th>
+                                <th className="px-5 py-3 font-semibold">Item / Applicant</th>
+                                <th className="px-5 py-3 font-semibold">Type</th>
+                                <th className="px-5 py-3 font-semibold">Audience / ID</th>
+                                <th className="px-5 py-3 text-right font-semibold">Actions</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                              {recentItems.map((item) => (
-                                <tr
-                                  key={item.id}
-                                  onClick={() => goTo(item.content_type)}
-                                  className="cursor-pointer transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                                >
-                                  <td className="px-5 py-3 font-semibold text-slate-900 dark:text-white">
-                                    {item.payload?.title || 'Untitled'}
+                            <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                              {pendingApps.map((app) => (
+                                <tr key={'app-' + app.user_id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-white/5">
+                                  <td className="px-5 py-3.5">
+                                    <p className="font-semibold text-slate-900 dark:text-white">
+                                      {app.display_name || app.email || 'Applicant'}
+                                    </p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                                      {app.email}
+                                    </p>
                                   </td>
-                                  <td className="px-5 py-3 text-xs capitalize text-slate-500 dark:text-slate-400">
-                                    {String(item.content_type || '').replace('-', ' ')}
-                                  </td>
-                                  <td className="px-5 py-3">
-                                    <span
-                                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                        item.published
-                                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
-                                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                                      }`}
-                                    >
-                                      <span
-                                        className={`h-1.5 w-1.5 rounded-full ${
-                                          item.published ? 'bg-emerald-500' : 'bg-slate-400'
-                                        }`}
-                                      />
-                                      {item.published ? 'Published' : 'Draft'}
+                                  <td className="px-5 py-3.5">
+                                    <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                                      Lecturer Request
                                     </span>
                                   </td>
-                                  <td className="px-5 py-3 text-right text-xs tabular-nums text-slate-400">
-                                    {item.updated_at ? new Date(item.updated_at).toLocaleDateString() : '—'}
+                                  <td className="px-5 py-3.5 font-mono text-xs text-slate-600 dark:text-slate-300">
+                                    {app.matric_number || '—'}
+                                  </td>
+                                  <td className="space-x-1.5 whitespace-nowrap px-5 py-3.5 text-right">
+                                    <button
+                                      type="button"
+                                      disabled={reviewingId === app.user_id}
+                                      onClick={() => reviewApplication(app.user_id, 'approved')}
+                                      className="rounded-lg bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500 hover:text-white disabled:opacity-50 dark:text-emerald-300"
+                                    >
+                                      Approve
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={reviewingId === app.user_id}
+                                      onClick={() => reviewApplication(app.user_id, 'rejected')}
+                                      className="rounded-lg bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-500 hover:text-white disabled:opacity-50 dark:text-rose-300"
+                                    >
+                                      Reject
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                              {draftResources.slice(0, 6).map((item) => (
+                                <tr key={'res-' + item.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-white/5">
+                                  <td className="px-5 py-3.5">
+                                    <p className="font-semibold text-slate-900 dark:text-white">
+                                      {item.payload?.title || 'Untitled resource'}
+                                    </p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                                      {item.payload?.category || 'Resource'} · {item.payload?.submitted_by || 'Draft'}
+                                    </p>
+                                  </td>
+                                  <td className="px-5 py-3.5">
+                                    <span className="rounded-full bg-[#5E4BFF]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#5E4BFF]">
+                                      Draft Resource
+                                    </span>
+                                  </td>
+                                  <td className="px-5 py-3.5 text-xs text-slate-600 dark:text-slate-300">
+                                    {getAudienceLabel(item)}
+                                  </td>
+                                  <td className="space-x-1.5 whitespace-nowrap px-5 py-3.5 text-right">
+                                    <button
+                                      type="button"
+                                      disabled={publishingId === item.id}
+                                      onClick={() => togglePublished(item)}
+                                      className="rounded-lg bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500 hover:text-white disabled:opacity-50 dark:text-emerald-300"
+                                    >
+                                      Publish
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => remove(item)}
+                                      className="rounded-lg bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-500 hover:text-white dark:text-rose-300"
+                                    >
+                                      Delete
+                                    </button>
                                   </td>
                                 </tr>
                               ))}
                             </tbody>
                           </table>
                         </div>
-                      ) : (
-                        <p className="py-12 text-center text-sm text-slate-500">
-                          No content yet. Click <strong>+ Announcement</strong> or pick a section to start.
-                        </p>
                       )}
                     </section>
 
-                    {/* Right Rail: Breakdown + Operations */}
+                    {/* Right Column: Recent Activity + Section Breakdown */}
                     <div className="space-y-6">
-                      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                          Content by section
+                      <section className={`${cardCls} p-5`}>
+                        <div className="mb-4 flex items-center justify-between">
+                          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                            Recent Activities
+                          </h3>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => goTo('audit')}
+                              className="text-xs font-semibold text-[#5E4BFF] hover:underline"
+                            >
+                              See all
+                            </button>
+                          )}
+                        </div>
+                        {recentLogs.length ? (
+                          <div className="space-y-3">
+                            {recentLogs.map((log) => (
+                              <div
+                                key={log.id}
+                                className="rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-white/5 dark:bg-white/5"
+                              >
+                                <p className="truncate text-sm font-semibold capitalize text-slate-900 dark:text-white">
+                                  {String(log.action || '').replaceAll('_', ' ')}
+                                </p>
+                                <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                                  {log.details?.title || log.details?.email || log.entity_type} · {log.actor_email || 'admin'}
+                                </p>
+                                <p className="mt-1 text-[10px] text-slate-400">
+                                  {new Date(log.created_at).toLocaleString()}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                            No recent administrative actions recorded yet.
+                          </p>
+                        )}
+                      </section>
+
+                      <section className={`${cardCls} p-5`}>
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                          Content by Section
                         </h3>
                         <div className="mt-4 space-y-3.5">
                           {breakdown.map((row) => (
@@ -998,17 +1265,17 @@ export const AdminPage = () => {
                               key={row.id}
                               type="button"
                               onClick={() => goTo(row.id)}
-                              className="block w-full text-left group"
+                              className="group block w-full text-left"
                             >
                               <div className="mb-1 flex items-center justify-between text-xs">
-                                <span className="font-semibold text-slate-600 group-hover:text-indigo-600 dark:text-slate-300 dark:group-hover:text-indigo-400">
+                                <span className="font-semibold text-slate-600 group-hover:text-[#5E4BFF] dark:text-slate-300">
                                   {row.label}
                                 </span>
                                 <span className="font-bold tabular-nums text-slate-900 dark:text-white">
                                   {row.count}
                                 </span>
                               </div>
-                              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
                                 <div
                                   className={`h-full rounded-full ${row.bar} transition-all duration-500`}
                                   style={{ width: `${row.count ? Math.max(8, (row.count / maxCount) * 100) : 0}%` }}
@@ -1018,90 +1285,114 @@ export const AdminPage = () => {
                           ))}
                         </div>
                       </section>
-
-                      {isAdmin && (
-                        <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                            Operations
-                          </h3>
-                          <div className="mt-3 space-y-2">
-                            <button
-                              type="button"
-                              onClick={() => navigate('/elections')}
-                              className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-indigo-950/30"
-                            >
-                              <span>Election Centre</span>
-                              <ExternalLink size={14} className="text-slate-400" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => navigate('/admin/academic')}
-                              className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-indigo-950/30"
-                            >
-                              <span>Level Advisors</span>
-                              <ExternalLink size={14} className="text-slate-400" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => goTo('site-content')}
-                              className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-indigo-950/30"
-                            >
-                              <span>Semester Calendar &amp; Exports</span>
-                              <ExternalLink size={14} className="text-slate-400" />
-                            </button>
-                          </div>
-                        </section>
-                      )}
                     </div>
                   </div>
 
-                  {/* Recent Activity */}
-                  {isAdmin && (
-                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-                      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
-                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                          Recent admin activity
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={() => goTo('audit')}
-                          className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-                        >
-                          View log
-                        </button>
+                  {/* Bottom Row: Executive Committee Status + Operations */}
+                  <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+                    <section className={`${cardCls} p-5 xl:col-span-2`}>
+                      <div className="mb-4 flex items-center justify-between">
+                        <div>
+                          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                            FOSSA Executive Committee
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Published executive profiles from Site Content
+                          </p>
+                        </div>
+                        {verifiedRole !== 'editor' && (
+                          <button
+                            type="button"
+                            onClick={() => goTo('site-content')}
+                            className="text-xs font-semibold text-[#5E4BFF] hover:underline"
+                          >
+                            Manage
+                          </button>
+                        )}
                       </div>
-                      {recentLogs.length ? (
-                        <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                          {recentLogs.map((log) => (
-                            <div
-                              key={log.id}
-                              className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs"
-                            >
-                              <div className="min-w-0">
-                                <span className="font-bold capitalize text-slate-900 dark:text-white">
-                                  {String(log.action || '').replaceAll('_', ' ')}
-                                </span>
-                                <span className="mx-1.5 text-slate-400">·</span>
-                                <span className="text-slate-600 dark:text-slate-300">
-                                  {log.details?.title || log.details?.email || log.entity_type}
-                                </span>
-                                <span className="ml-2 text-slate-400">
-                                  by {log.actor_email || 'admin'}
-                                </span>
+                      {publishedExecutives.length ? (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          {publishedExecutives.slice(0, 3).map((ex) => {
+                            const name = ex.payload?.title || 'Executive';
+                            const initials = name.split(' ').filter(Boolean).map((n) => n[0]).join('').slice(0, 2).toUpperCase();
+                            return (
+                              <div
+                                key={ex.id}
+                                className="flex flex-col items-center rounded-xl border border-slate-100 bg-slate-50/70 p-4 text-center dark:border-white/5 dark:bg-white/5"
+                              >
+                                {ex.payload?.image ? (
+                                  <img
+                                    src={ex.payload.image}
+                                    alt={name}
+                                    className="h-14 w-14 rounded-full object-cover ring-2 ring-[#5E4BFF]/30"
+                                  />
+                                ) : (
+                                  <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-[#3B2B87] to-[#5E4BFF] text-sm font-bold text-white ring-2 ring-[#5E4BFF]/30">
+                                    {initials}
+                                  </div>
+                                )}
+                                <p className="mt-2.5 text-sm font-bold text-slate-900 dark:text-white">
+                                  {name}
+                                </p>
+                                <p className="mt-0.5 text-xs font-medium text-[#5E4BFF]">
+                                  {ex.payload?.category || 'Executive'}
+                                </p>
                               </div>
-                              <time className="tabular-nums text-slate-400">
-                                {new Date(log.created_at).toLocaleString()}
-                              </time>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       ) : (
-                        <p className="py-8 text-center text-xs text-slate-500">
-                          No administrative activity recorded yet.
+                        <p className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
+                          No executive profiles published yet. Add them under Site Content.
                         </p>
                       )}
                     </section>
-                  )}
+
+                    {isAdmin && (
+                      <section className={`${cardCls} p-5`}>
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                          Operations &amp; Tools
+                        </h3>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          Jump to protected administrative workflows
+                        </p>
+                        <div className="mt-4 space-y-2.5">
+                          <button
+                            type="button"
+                            onClick={() => navigate('/elections')}
+                            className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:border-[#5E4BFF]/50 hover:bg-[#5E4BFF]/5 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                          >
+                            <span>Election Centre</span>
+                            <ExternalLink size={14} className="text-slate-400" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate('/admin/academic')}
+                            className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:border-[#5E4BFF]/50 hover:bg-[#5E4BFF]/5 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                          >
+                            <span>Level Advisors</span>
+                            <ExternalLink size={14} className="text-slate-400" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate('/community')}
+                            className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:border-[#5E4BFF]/50 hover:bg-[#5E4BFF]/5 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                          >
+                            <span>FOSSA Community Feed</span>
+                            <ExternalLink size={14} className="text-slate-400" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => goTo('site-content')}
+                            className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:border-[#5E4BFF]/50 hover:bg-[#5E4BFF]/5 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                          >
+                            <span>Semester Calendar &amp; Exports</span>
+                            <ExternalLink size={14} className="text-slate-400" />
+                          </button>
+                        </div>
+                      </section>
+                    )}
+                  </div>
                 </div>
               );
             })()}
