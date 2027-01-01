@@ -48,75 +48,49 @@ export default async function profileHandler(req, res) {
       return send(res, 403, { error: 'Super Admin access is restricted to the designated FOSSA account.' });
     }
 
-    // Check legacy additive content-editor access
-    const { data: additionalEditor, error: editorError } = await db
-      .from('fossa_content_editor_access')
-      .select('user_id')
-      .eq('user_id', auth.user.id)
-      .maybeSingle();
-    if (editorError && !isMissingTable(editorError)) {
-      console.error('FOSSA additional editor lookup failed:', editorError);
-      return send(res, 503, { error: 'Could not verify content-editor access. Apply the latest FOSSA migration.' });
-    }
-
-    // Check official active Editor appointment (additive; preserves base student/lecturer role)
-    let editorAppointment = null;
-    try {
-      const { data: appt, error: apptErr } = await db
-        .from('fossa_editor_appointments')
-        .select('id,appointment_date,approved_by_title,active,notes')
-        .eq('user_id', auth.user.id)
-        .eq('active', true)
-        .maybeSingle();
-      if (!apptErr && appt) editorAppointment = appt;
-    } catch {}
-
-    // Check active Level Advisor assignments for approved lecturers (additive)
-    let advisorCohorts = [];
-    if (profile.role === 'lecturer' && (profile.approval_status || 'approved') === 'approved') {
-      try {
-        const { data: cohorts, error: cErr } = await db
-          .from('fossa_level_advisors')
-          .select('id,department,level,active,created_at')
-          .eq('lecturer_id', auth.user.id)
-          .eq('active', true)
-          .order('department')
-          .order('level');
-        if (!cErr && Array.isArray(cohorts)) advisorCohorts = cohorts;
-      } catch {}
-    }
-
-    // Check active, non-expired Executive appointment (additive; student keeps role='student')
-    let executive = null;
-    try {
-      const today = todayIso();
-      const { data: execRows, error: execErr } = await db
-        .from('fossa_executive_appointments')
+    const today = todayIso();
+    // Run all additive role/appointment lookups in parallel to cut latency dramatically.
+    const [editorRes, apptRes, advisorRes, execRes] = await Promise.all([
+      db.from('fossa_content_editor_access').select('user_id').eq('user_id', auth.user.id).maybeSingle(),
+      db.from('fossa_editor_appointments').select('id,appointment_date,approved_by_title,active,notes').eq('user_id', auth.user.id).eq('active', true).maybeSingle(),
+      profile.role === 'lecturer' && (profile.approval_status || 'approved') === 'approved'
+        ? db.from('fossa_level_advisors').select('id,department,level,active,created_at').eq('lecturer_id', auth.user.id).eq('active', true).order('department').order('level')
+        : Promise.resolve({ data: [], error: null }),
+      db.from('fossa_executive_appointments')
         .select('id,appointment_type,start_date,end_date,active,administration:fossa_executive_administrations(id,name,academic_session,start_date,end_date,status),position:fossa_executive_positions(id,slug,name,description,permissions)')
         .eq('student_id', auth.user.id)
-        .eq('active', true);
+        .eq('active', true),
+    ]);
 
-      if (!execErr && Array.isArray(execRows)) {
-        const valid = execRows.find((row) => {
-          const admin = row.administration;
-          if (!admin || admin.status !== 'active') return false;
-          const start = row.start_date || admin.start_date;
-          const end = row.end_date || admin.end_date;
-          return (!start || start <= today) && (!end || end >= today);
-        });
-        if (valid) {
-          executive = {
-            appointment_id: valid.id,
-            appointment_type: valid.appointment_type,
-            start_date: valid.start_date,
-            end_date: valid.end_date,
-            administration: valid.administration,
-            position: valid.position,
-            permissions: Array.isArray(valid.position?.permissions) ? valid.position.permissions : [],
-          };
-        }
+    if (editorRes.error && !isMissingTable(editorRes.error)) {
+      console.error('FOSSA additional editor lookup failed:', editorRes.error);
+      return send(res, 503, { error: 'Could not verify content-editor access. Apply the latest FOSSA migration.' });
+    }
+    const additionalEditor = editorRes.data;
+    const editorAppointment = !apptRes.error && apptRes.data ? apptRes.data : null;
+    const advisorCohorts = !advisorRes.error && Array.isArray(advisorRes.data) ? advisorRes.data : [];
+
+    let executive = null;
+    if (!execRes.error && Array.isArray(execRes.data)) {
+      const valid = execRes.data.find((row) => {
+        const admin = row.administration;
+        if (!admin || admin.status !== 'active') return false;
+        const start = row.start_date || admin.start_date;
+        const end = row.end_date || admin.end_date;
+        return (!start || start <= today) && (!end || end >= today);
+      });
+      if (valid) {
+        executive = {
+          appointment_id: valid.id,
+          appointment_type: valid.appointment_type,
+          start_date: valid.start_date,
+          end_date: valid.end_date,
+          administration: valid.administration,
+          position: valid.position,
+          permissions: Array.isArray(valid.position?.permissions) ? valid.position.permissions : [],
+        };
       }
-    } catch {}
+    }
 
     const canEditContent =
       ['editor', 'admin', 'super_admin'].includes(profile.role) ||

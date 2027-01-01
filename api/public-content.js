@@ -19,6 +19,7 @@ export default async function publicContentHandler(req, res) {
     const filtered = type === 'site-content'
       ? (data || []).filter(item => !/semester calendar/i.test(String(item.payload?.category || '')))
       : (data || []);
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     return send(res, 200, { items: filtered.map(item => {
       const payload = { ...(item.payload || {}) };
       // Executive account emails are private admin metadata, never public profile fields.

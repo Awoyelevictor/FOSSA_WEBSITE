@@ -122,17 +122,19 @@ export default async function electionsHandler(req, res) {
         cancel_reason: row.cancel_reason || '',
         archived_at: row.archived_at || null
       };
-      // Live turnout metrics (never reveals individual ballot selections)
+      // Live turnout metrics fetched in parallel (never reveals individual ballot selections)
       let turnout = null;
       try {
-        const { data: cohortRows } = await db.from('fossa_election_cohorts').select('department,level').eq('election_id', row.id);
-        const { data: allStudents } = await db.from('fossa_academic_students').select('user_id,department,level');
+        const [{ data: cohortRows }, { data: allStudents }, { data: partRows }] = await Promise.all([
+          db.from('fossa_election_cohorts').select('department,level').eq('election_id', row.id),
+          db.from('fossa_academic_students').select('user_id,department,level'),
+          db.from('fossa_election_participation').select('voter_id').eq('election_id', row.id),
+        ]);
         const eligibleCount = (allStudents || []).filter(s => (cohortRows || []).some(c => {
           const cd = clean(c.department).toLowerCase().replace(/\s+/g, ' ');
           const sd = clean(s.department).toLowerCase().replace(/\s+/g, ' ');
           return (['all department', 'all departments', 'all faculty', 'all faculties', '*'].includes(cd) || cd === sd) && Number(c.level) === Number(s.level);
         })).length;
-        const { data: partRows } = await db.from('fossa_election_participation').select('voter_id').eq('election_id', row.id);
         const uniqueVoters = new Set((partRows || []).map(p => p.voter_id)).size;
         turnout = {
           eligibleVoters: eligibleCount,
@@ -147,11 +149,10 @@ export default async function electionsHandler(req, res) {
       const query = db.from('fossa_elections').select('id,title,description,status,registration_starts_at,registration_ends_at,voting_starts_at,voting_ends_at,show_live_scores,published_at,results_published_at,created_at').order('created_at', { ascending: false });
       const { data, error } = admin ? await query : await query.in('status', ['published', 'results_published']);
       if (error) throw error;
-      const elections = [];
-      for (const item of data || []) {
+      const elections = await Promise.all((data || []).map(async (item) => {
         const row = await finalize(item);
-        elections.push(await publicElection(row));
-      }
+        return publicElection(row);
+      }));
       let readiness = null;
       if (admin) {
         const { count, error: readinessError } = await db.from('fossa_academic_students').select('user_id', { count: 'exact', head: true });
