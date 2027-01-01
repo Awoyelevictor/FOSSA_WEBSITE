@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/adminApi';
 import { FOSSA_DEPARTMENTS, FOSSA_LEVELS, getAudienceLabel, isGeneralResource } from '../lib/resourceTargeting';
+import { PageSkeletonLoader } from '../components/PageSkeletonLoader';
 
 const field =
   'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-white';
@@ -306,7 +307,7 @@ export default function LecturerDashboardPage() {
         )}
 
         {loading ? (
-          <div className="py-20 text-center text-sm text-slate-500">Loading lecturer workspace…</div>
+          <PageSkeletonLoader label="Loading lecturer workspace…" />
         ) : (
           <div className="mt-6">
             <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">

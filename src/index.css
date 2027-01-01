@@ -147,3 +147,65 @@
     @apply font-sans;
     }
 }
+
+/* ==========================================================================
+   GPU-Accelerated Flashlight Skeleton Loader
+   ========================================================================== */
+:root {
+  --beam-duration: 0.85s;
+  --skeleton-base: #e2e8f0;
+  --beam-peak: rgba(255, 255, 255, 0.92);
+  --beam-mid: rgba(255, 255, 255, 0.38);
+  --beam-edge: rgba(255, 255, 255, 0);
+}
+
+html.dark {
+  --skeleton-base: #1e293b;
+  --beam-peak: rgba(255, 255, 255, 0.22);
+  --beam-mid: rgba(255, 255, 255, 0.08);
+  --beam-edge: rgba(255, 255, 255, 0);
+}
+
+.skel-block {
+  background-color: var(--skeleton-base);
+  border-radius: 0.5rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.skel-circle {
+  border-radius: 9999px;
+}
+
+.skel-block::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-130%) skewX(-20deg);
+  background: linear-gradient(
+    90deg,
+    var(--beam-edge) 0%,
+    var(--beam-mid) 35%,
+    var(--beam-peak) 50%,
+    var(--beam-mid) 65%,
+    var(--beam-edge) 100%
+  );
+  animation: flashlight-sweep var(--beam-duration) cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes flashlight-sweep {
+  0% {
+    transform: translateX(-130%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(130%) skewX(-20deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skel-block::after {
+    animation: none !important;
+    display: none !important;
+  }
+}

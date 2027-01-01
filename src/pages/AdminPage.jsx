@@ -27,6 +27,7 @@ import { List } from '../components/animate-ui/icons/list';
 import { CheckCheck } from '../components/animate-ui/icons/check-check';
 import { adminRequest, supabase } from '../lib/adminApi';
 import { useTheme } from '../context/ThemeContext';
+import { PageSkeletonLoader } from '../components/PageSkeletonLoader';
 import { FOSSA_DEPARTMENTS, FOSSA_LEVELS, getAudienceLabel, isGeneralResource } from '../lib/resourceTargeting';
 import { EditorManagementSection } from '../components/admin/EditorManagementSection';
 import { ExecutiveManagementSection } from '../components/admin/ExecutiveManagementSection';
@@ -67,6 +68,10 @@ const empty = {
   category: '',
   url: '',
   account_email: '',
+  linkedin: '',
+  twitter: '',
+  instagram: '',
+  whatsapp: '',
   audience: 'all',
   department: '',
   level: '',
@@ -365,6 +370,18 @@ export const AdminPage = () => {
       if (!payload.title) throw Error('Title is required.');
       if (active === 'site-content' && !/executive/i.test(payload.category || '')) {
         delete payload.account_email;
+        delete payload.linkedin;
+        delete payload.twitter;
+        delete payload.instagram;
+        delete payload.whatsapp;
+      } else if (active === 'site-content' && /executive/i.test(payload.category || '')) {
+        const socials = [
+          payload.linkedin || '',
+          payload.twitter || '',
+          payload.instagram || '',
+          payload.whatsapp || '',
+        ];
+        if (socials.some(Boolean)) payload.socials = socials;
       }
       if (active === 'resources' || active === 'announcements') {
         if (payload.audience === 'all' || (!payload.department && !payload.level)) {
@@ -527,13 +544,8 @@ export const AdminPage = () => {
   // Loading verification
   if (session && !verifiedRole) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
-        <div className="text-center">
-          <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-3 border-indigo-200 border-t-indigo-600" />
-          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-            Checking access…
-          </p>
-        </div>
+      <main className="min-h-screen bg-[#F4F6FA] dark:bg-[#14141F]">
+        <PageSkeletonLoader label="Checking admin access…" />
       </main>
     );
   }
@@ -1718,6 +1730,59 @@ export const AdminPage = () => {
                         />
                       </label>
 
+                      {active === 'site-content' && /executive/i.test(form.category || '') && (
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-white/10 dark:bg-white/5 sm:col-span-2">
+                          <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                            Executive social links (optional)
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            Shown when viewers hover over or click this executive on the Executives page. Leave any blank if not available.
+                          </p>
+                          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                              LinkedIn URL (optional)
+                              <input
+                                type="text"
+                                className={inputCls}
+                                value={form.linkedin || ''}
+                                onChange={(e) => setForm({ ...form, linkedin: e.target.value })}
+                                placeholder="https://linkedin.com/in/username"
+                              />
+                            </label>
+                            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                              Twitter / X URL (optional)
+                              <input
+                                type="text"
+                                className={inputCls}
+                                value={form.twitter || ''}
+                                onChange={(e) => setForm({ ...form, twitter: e.target.value })}
+                                placeholder="https://x.com/username"
+                              />
+                            </label>
+                            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                              Instagram URL (optional)
+                              <input
+                                type="text"
+                                className={inputCls}
+                                value={form.instagram || ''}
+                                onChange={(e) => setForm({ ...form, instagram: e.target.value })}
+                                placeholder="https://instagram.com/username"
+                              />
+                            </label>
+                            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                              WhatsApp link or phone (optional)
+                              <input
+                                type="text"
+                                className={inputCls}
+                                value={form.whatsapp || ''}
+                                onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
+                                placeholder="https://wa.me/2348012345678 or 08012345678"
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      )}
+
                       {(active === 'resources' || active === 'announcements') && (
                         <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/40 sm:col-span-2">
                           <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -1941,10 +2006,15 @@ export const AdminPage = () => {
                               onClick={() => {
                                 setEditing(item.id);
                                 const p = item.payload || {};
+                                const sArr = Array.isArray(p.socials) ? p.socials : [];
                                 const hasTarget = Boolean(String(p.department || '').trim() || String(p.level ?? '').trim());
                                 setForm({
                                   ...empty,
                                   ...p,
+                                  linkedin: p.linkedin || sArr[0] || '',
+                                  twitter: p.twitter || sArr[1] || '',
+                                  instagram: p.instagram || sArr[2] || '',
+                                  whatsapp: p.whatsapp || sArr[3] || '',
                                   audience: p.audience || (hasTarget ? 'targeted' : 'all'),
                                   department: p.department || '',
                                   level: p.level == null ? '' : String(p.level),

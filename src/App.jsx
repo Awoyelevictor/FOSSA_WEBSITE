@@ -44,6 +44,7 @@ const LecturerDashboardPage = lazy(() => import('./pages/LecturerDashboardPage')
 const ExecutiveWorkspacePage = lazy(() => import('./pages/ExecutiveWorkspacePage'));
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { BubbleBackground } from './components/animate-ui/components/backgrounds/bubble';
+import { PageSkeletonLoader } from './components/PageSkeletonLoader';
 
 function GlobalBackground() {
   const { theme } = useTheme();
@@ -55,7 +56,7 @@ function GlobalBackground() {
 
 export default function App() {
   return <ThemeProvider><GlobalBackground /><BrowserRouter>
-    <Suspense fallback={<main className="min-h-screen px-4 py-16 text-center text-sm text-slate-500">Loading FOSSA…</main>}><Routes>
+    <Suspense fallback={<PageSkeletonLoader label="Loading FOSSA…" />}><Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
