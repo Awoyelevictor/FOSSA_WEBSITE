@@ -4,7 +4,8 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 
 const lazyNamed = (loader, name) => lazy(() => loader().then(module => ({ default: module[name] })));
 
@@ -54,39 +55,60 @@ function GlobalBackground() {
   return <div className="fixed inset-0 overflow-hidden pointer-events-none select-none -z-50"><BubbleBackground className={`w-full h-full bg-none ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`} colors={isDark ? darkColors : lightColors} /></div>;
 }
 
+function AnimatedRoutes() {
+  const location = useLocation();
+  // Group nested dashboard routes under the same shell key so the sidebar stays mounted smoothly.
+  const routeKey = location.pathname.startsWith('/dashboard') ? '/dashboard' : location.pathname;
+
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={routeKey}
+        initial={{ opacity: 0, y: 12, filter: 'blur(4px)' }}
+        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+        exit={{ opacity: 0, y: -8, filter: 'blur(3px)' }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        className="min-h-screen w-full"
+      >
+        <Suspense fallback={<PageSkeletonLoader label="Loading FOSSA…" />}>
+          <Routes location={location}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin/academic" element={<AcademicAdminPage />} />
+            <Route path="/elections" element={<ElectionsPage />} />
+            <Route path="/elections/:electionId" element={<ElectionsPage />} />
+            <Route path="/level-advisor" element={<LevelAdvisorPage />} />
+            <Route path="/lecturer" element={<LecturerDashboardPage />} />
+            <Route path="/" element={<PublicLayout />}>
+              <Route index element={<HomePage />} /><Route path="about" element={<AboutPage />} />
+              <Route path="departments" element={<DepartmentsPage />} /><Route path="executives" element={<ExecutivesPage />} />
+              <Route path="events" element={<PublicEventsPage />} /><Route path="gallery" element={<GalleryPage />} /><Route path="community" element={<CommunityPage />} /><Route path="contact" element={<ContactPage />} />
+            </Route>
+            <Route path="/dashboard" element={<DashboardLayout />}>
+              <Route index element={<DashboardPage />} />
+              <Route path="quick-access" element={<QuickAccessPage />} />
+              <Route path="resources" element={<ResourcesPage />} />
+              <Route path="past-questions" element={<PastQuestionsPage />} />
+              <Route path="lecture-notes" element={<LectureNotesPage />} />
+              <Route path="timetable" element={<TimetablePage />} />
+              <Route path="course-outlines" element={<CourseOutlinesPage />} />
+              <Route path="gpa-calculator" element={<GPACalculatorPage />} />
+              <Route path="events" element={<EventsPage />} />
+              <Route path="announcements" element={<AnnouncementsPage />} />
+              <Route path="executive" element={<ExecutiveWorkspacePage />} />
+              <Route path="profile" element={<ProfilePage />} /><Route path="settings" element={<SettingsPage />} />
+              <Route path="help" element={<HelpPage />} /><Route path="more" element={<MorePage />} />
+            </Route>
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
 export default function App() {
-  return <ThemeProvider><GlobalBackground /><BrowserRouter>
-    <Suspense fallback={<PageSkeletonLoader label="Loading FOSSA…" />}><Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/signup" element={<SignupPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/admin" element={<AdminPage />} />
-      <Route path="/admin/academic" element={<AcademicAdminPage />} />
-      <Route path="/elections" element={<ElectionsPage />} />
-      <Route path="/elections/:electionId" element={<ElectionsPage />} />
-      <Route path="/level-advisor" element={<LevelAdvisorPage />} />
-      <Route path="/lecturer" element={<LecturerDashboardPage />} />
-      <Route path="/" element={<PublicLayout />}>
-        <Route index element={<HomePage />} /><Route path="about" element={<AboutPage />} />
-        <Route path="departments" element={<DepartmentsPage />} /><Route path="executives" element={<ExecutivesPage />} />
-        <Route path="events" element={<PublicEventsPage />} /><Route path="gallery" element={<GalleryPage />} /><Route path="community" element={<CommunityPage />} /><Route path="contact" element={<ContactPage />} />
-      </Route>
-      <Route path="/dashboard" element={<DashboardLayout />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="quick-access" element={<QuickAccessPage />} />
-        <Route path="resources" element={<ResourcesPage />} />
-        <Route path="past-questions" element={<PastQuestionsPage />} />
-        <Route path="lecture-notes" element={<LectureNotesPage />} />
-        <Route path="timetable" element={<TimetablePage />} />
-        <Route path="course-outlines" element={<CourseOutlinesPage />} />
-        <Route path="gpa-calculator" element={<GPACalculatorPage />} />
-        <Route path="events" element={<EventsPage />} />
-        <Route path="announcements" element={<AnnouncementsPage />} />
-        <Route path="executive" element={<ExecutiveWorkspacePage />} />
-        <Route path="profile" element={<ProfilePage />} /><Route path="settings" element={<SettingsPage />} />
-        <Route path="help" element={<HelpPage />} /><Route path="more" element={<MorePage />} />
-      </Route>
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes></Suspense>
-  </BrowserRouter></ThemeProvider>;
+  return <ThemeProvider><GlobalBackground /><BrowserRouter><AnimatedRoutes /></BrowserRouter></ThemeProvider>;
 }

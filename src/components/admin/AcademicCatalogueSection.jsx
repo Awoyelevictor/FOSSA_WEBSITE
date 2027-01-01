@@ -245,10 +245,19 @@ export function AcademicCatalogueSection({ onError, onNotice }) {
         <form onSubmit={addCourse} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <input required value={courseCode} onChange={(e) => setCourseCode(e.target.value)} placeholder="Code (e.g. CSC 201)" className={inputCls + ' mt-0'} />
           <input required value={courseTitle} onChange={(e) => setCourseTitle(e.target.value)} placeholder="Course title" className={inputCls + ' mt-0 lg:col-span-2'} />
-          <input required value={courseDept} onChange={(e) => setCourseDept(e.target.value)} placeholder="Department" list="fossa-dept-list" className={inputCls + ' mt-0'} />
-          <datalist id="fossa-dept-list">
-            {departments.map((d) => <option key={d.id} value={d.name} />)}
-          </datalist>
+          <select
+            required
+            value={courseDept}
+            onChange={(e) => setCourseDept(e.target.value)}
+            className={inputCls + ' mt-0'}
+          >
+            <option value="">Select department</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.name}>
+                {d.code} — {d.name}
+              </option>
+            ))}
+          </select>
           <select value={courseLevel} onChange={(e) => setCourseLevel(e.target.value)} className={inputCls + ' mt-0'}>
             {LEVELS.map((l) => <option key={l} value={String(l)}>{l}L</option>)}
           </select>

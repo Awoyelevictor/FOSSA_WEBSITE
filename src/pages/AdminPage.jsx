@@ -66,6 +66,8 @@ const empty = {
   date: '',
   venue: '',
   category: '',
+  course_code: '',
+  year: '',
   url: '',
   account_email: '',
   linkedin: '',
@@ -75,6 +77,70 @@ const empty = {
   audience: 'all',
   department: '',
   level: '',
+};
+
+const CATEGORY_OPTIONS = {
+  announcements: [
+    'General Notice',
+    'Academic Update',
+    'Exam Notice',
+    'Event Reminder',
+    'Urgent Alert',
+    'Deadline',
+    'Lecturer Notice',
+    'FOSSA Council',
+  ],
+  events: [
+    'Seminar',
+    'Workshop',
+    'Hackathon',
+    'General Meeting',
+    'Social Event',
+    'Sports',
+    'Science Week',
+    'Orientation',
+    'Election',
+    'Other',
+  ],
+  resources: [
+    'Lecture Notes',
+    'Past Questions',
+    'Course Outlines',
+    'Lab Manual',
+    'Textbook / PDF',
+    'Other Academic Resource',
+  ],
+  gallery: [
+    'Events',
+    'Campus Life',
+    'Academics',
+    'Executives',
+    'Workshops',
+    'Sports',
+    'General',
+  ],
+  'site-content': [
+    'Executive — President',
+    'Executive — Vice President',
+    'Executive — General Secretary',
+    'Executive — Assistant General Secretary',
+    'Executive — Public Relations Officer',
+    'Executive — Financial Secretary',
+    'Executive — Treasurer',
+    'Executive — Social Director',
+    'Executive — Welfare Director',
+    'Executive — Sports Director',
+    'Faculty Handbook',
+    'About Us',
+    'History, Vision & Mission',
+    'Homepage Content',
+    'Contact Info',
+    'Semester Calendar: Resumption',
+    'Semester Calendar: Examination',
+    'Semester Calendar: Holiday / Break',
+    'Semester Calendar: Deadline',
+    'Other Site Content',
+  ],
 };
 
 const inputCls =
@@ -1617,30 +1683,126 @@ export const AdminPage = () => {
                       </button>
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
-                      {[
-                        ['title', 'Title *'],
-                        ['category', 'Category'],
-                        ['date', 'Date'],
-                        ['venue', 'Venue'],
-                        ...(active === 'site-content'
-                          ? [['account_email', 'Executive email (private)']]
-                          : []),
-                      ].map(([key, label]) => (
-                        <label key={key} className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                          {label}
+                      {/* Title */}
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        {active === 'gallery'
+                          ? 'Photo title / caption *'
+                          : active === 'site-content' && /executive/i.test(form.category || '')
+                            ? 'Executive full name *'
+                            : 'Title *'}
+                        <input
+                          required
+                          type="text"
+                          className={inputCls}
+                          placeholder={
+                            active === 'resources'
+                              ? 'e.g. CSC 201 — Data Structures Notes'
+                              : active === 'announcements'
+                                ? 'e.g. Mid-Semester Exam Timetable Released'
+                                : active === 'events'
+                                  ? 'e.g. Science Week 2027'
+                                  : active === 'gallery'
+                                    ? 'e.g. Induction Ceremony 2026'
+                                    : 'Enter title'
+                          }
+                          value={form.title}
+                          onChange={(e) => setForm({ ...form, title: e.target.value })}
+                        />
+                      </label>
+
+                      {/* Category Dropdown */}
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Category *
+                        <select
+                          required
+                          className={inputCls}
+                          value={form.category || ''}
+                          onChange={(e) => setForm({ ...form, category: e.target.value })}
+                        >
+                          <option value="">Select category…</option>
+                          {(CATEGORY_OPTIONS[active] || []).map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                          {form.category && !(CATEGORY_OPTIONS[active] || []).includes(form.category) && (
+                            <option value={form.category}>{form.category}</option>
+                          )}
+                        </select>
+                      </label>
+
+                      {/* Resource-specific fields */}
+                      {active === 'resources' && (
+                        <>
+                          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                            Course code (optional)
+                            <input
+                              type="text"
+                              className={inputCls}
+                              placeholder="e.g. CSC 201"
+                              value={form.course_code || ''}
+                              onChange={(e) => setForm({ ...form, course_code: e.target.value })}
+                            />
+                          </label>
+                          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                            Academic year (optional)
+                            <input
+                              type="text"
+                              className={inputCls}
+                              placeholder="e.g. 2026/2027"
+                              value={form.year || ''}
+                              onChange={(e) => setForm({ ...form, year: e.target.value })}
+                            />
+                          </label>
+                        </>
+                      )}
+
+                      {/* Date (Events, Gallery, Site Content) */}
+                      {(active === 'events' || active === 'gallery' || active === 'site-content') && (
+                        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          {active === 'events' ? 'Event date & time' : 'Date'}
                           <input
-                            required={key === 'title'}
-                            type="text"
+                            type={active === 'events' ? 'datetime-local' : 'text'}
                             className={inputCls}
-                            value={form[key]}
-                            onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                            placeholder={active === 'events' ? '' : 'e.g. Jan 15, 2027'}
+                            value={form.date || ''}
+                            onChange={(e) => setForm({ ...form, date: e.target.value })}
                           />
                         </label>
-                      ))}
+                      )}
 
-                      {/* Image Upload */}
+                      {/* Venue (Events & Calendar items only) */}
+                      {(active === 'events' || (active === 'site-content' && /calendar/i.test(form.category || ''))) && (
+                        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          Venue / Location
+                          <input
+                            type="text"
+                            className={inputCls}
+                            placeholder="e.g. University Auditorium"
+                            value={form.venue || ''}
+                            onChange={(e) => setForm({ ...form, venue: e.target.value })}
+                          />
+                        </label>
+                      )}
+
+                      {/* Executive private email */}
+                      {active === 'site-content' && /executive/i.test(form.category || '') && (
+                        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          Executive account email (private, optional)
+                          <input
+                            type="email"
+                            className={inputCls}
+                            placeholder="executive@adelekeuniversity.edu.ng"
+                            value={form.account_email || ''}
+                            onChange={(e) => setForm({ ...form, account_email: e.target.value })}
+                          />
+                        </label>
+                      )}
+
+                      {/* Image Upload (hidden on Resources unless needed) */}
+                      {active !== 'resources' && (
                       <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        <span>Image</span>
+                        <span>{active === 'gallery' ? 'Photo *' : active === 'site-content' && /executive/i.test(form.category || '') ? 'Executive photo' : 'Cover image (optional)'}</span>
                         <div className="mt-1 flex items-center gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
                           {form.image ? (
                             <img
@@ -1682,10 +1844,12 @@ export const AdminPage = () => {
                           </div>
                         </div>
                       </div>
+                      )}
 
-                      {/* File Upload */}
+                      {/* File Upload (hidden on Gallery) */}
+                      {active !== 'gallery' && (
                       <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        <span>Document / File</span>
+                        <span>{active === 'resources' ? 'Academic file (PDF / Docs) *' : 'Attachment / Document (optional)'}</span>
                         <div className="mt-1 flex items-center gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
                           <div className="min-w-0 flex-1">
                             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm border border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
@@ -1720,6 +1884,7 @@ export const AdminPage = () => {
                           </div>
                         </div>
                       </div>
+                      )}
                       <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 sm:col-span-2">
                         Description
                         <textarea

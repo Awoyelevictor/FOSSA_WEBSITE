@@ -60,7 +60,142 @@ export default async function electionsHandler(req, res) {
         return (allDepartments || cohortDepartment === studentDepartment) && Number(c.level) === Number(s.level);
       });
     };
+    // Auto-post election announcements to Events, Notices (announcements), and Community.
+    const announceElectionPublished = async (electionRow) => {
+      try {
+        const votingWindow = `${new Date(electionRow.voting_starts_at).toLocaleString()} – ${new Date(electionRow.voting_ends_at).toLocaleString()}`;
+        const regWindow = `${new Date(electionRow.registration_starts_at).toLocaleString()} – ${new Date(electionRow.registration_ends_at).toLocaleString()}`;
+        const description = `${electionRow.description || 'Official FOSSA voting session.'}\n\nNomination: ${regWindow}\nVoting: ${votingWindow}\n\nVisit /elections to apply or cast your secret vote.`;
+        const eventPayload = {
+          title: electionRow.title,
+          category: 'Election',
+          date: electionRow.voting_starts_at,
+          venue: 'FOSSA Online Portal (/elections)',
+          description,
+          url: `/elections/${electionRow.id}`,
+          election_id: electionRow.id,
+          pinned: true,
+          pin_order: 1,
+        };
+        const { data: ev } = await db.from('fossa_content_items').insert({
+          content_type: 'events', payload: eventPayload, published: true,
+          created_by: actor?.id || electionRow.created_by, updated_by: actor?.id || electionRow.created_by,
+        }).select('id').maybeSingle();
+
+        await db.from('fossa_content_items').insert({
+          content_type: 'announcements',
+          payload: {
+            title: `Election Announced: ${electionRow.title}`,
+            category: 'FOSSA Council',
+            audience: 'all',
+            department: '',
+            level: '',
+            description,
+            url: `/elections/${electionRow.id}`,
+            election_id: electionRow.id,
+          },
+          published: true,
+          created_by: actor?.id || electionRow.created_by,
+          updated_by: actor?.id || electionRow.created_by,
+        });
+
+        await db.from('fossa_community_posts').insert({
+          author_id: actor?.id || electionRow.created_by,
+          author_name: profile?.display_name || 'FOSSA Electoral Committee',
+          author_role: profile?.role || 'admin',
+          category: 'Event',
+          title: electionRow.title,
+          body: description,
+          event_id: ev?.id || null,
+          pinned: true,
+          pinned_at: new Date().toISOString(),
+          pinned_by: actor?.id || electionRow.created_by,
+        }).select('id').maybeSingle();
+      } catch (e) {
+        console.error('Election auto-announce warning:', e?.message || e);
+      }
+    };
+
+    // After registration closes, automatically spotlight approved nominees (photo, nickname, post, short reason).
+    const announceNomineesIfClosed = async (electionRow) => {
+      if (electionRow.status !== 'published') return;
+      if (Date.now() < new Date(electionRow.registration_ends_at).getTime()) return;
+      try {
+        const marker = `nominees_announced:${electionRow.id}`;
+        const { data: already } = await db.from('fossa_election_audit_logs')
+          .select('id').eq('election_id', electionRow.id).eq('action', 'nominees_auto_announced').limit(1);
+        if (already && already.length > 0) return;
+
+        const { data: posts } = await db.from('fossa_election_posts').select('id,title').eq('election_id', electionRow.id).order('created_at');
+        const { data: cands } = await db.from('fossa_election_candidates')
+          .select('id,post_id,student_id,manifesto,photo_path,status')
+          .eq('election_id', electionRow.id).eq('status', 'approved').order('created_at');
+        if (!cands || !cands.length) return;
+
+        const postMap = new Map((posts || []).map((p) => [p.id, p.title]));
+        const nominees = [];
+        for (const c of cands) {
+          const { data: r } = await db.from('fossa_user_roles').select('display_name').eq('user_id', c.student_id).maybeSingle();
+          const photoUrl = c.photo_path ? db.storage.from('fossa-academic-files').getPublicUrl(c.photo_path).data.publicUrl : null;
+          // Parse optional nickname prefix stored as "[[Nickname: ...]]\n..." inside manifesto
+          const raw = String(c.manifesto || '').trim();
+          const nickMatch = raw.match(/^\[\[Nickname:\s*([^\]]+)\]\]\s*/i);
+          const nickname = nickMatch ? nickMatch[1].trim() : '';
+          const reason = (nickMatch ? raw.slice(nickMatch[0].length) : raw).trim().slice(0, 260);
+          nominees.push({
+            name: r?.display_name || 'Candidate',
+            nickname: nickname || r?.display_name || 'Nominee',
+            post: postMap.get(c.post_id) || 'Executive Position',
+            reason: reason || 'Committed to serving FOSSA students.',
+            photo_url: photoUrl,
+          });
+        }
+
+        const summaryLines = nominees.map(
+          (n) => `• ${n.nickname} (${n.name}) — for ${n.post}\n  Reason: ${n.reason}`
+        );
+        const description = `Nomination has closed for ${electionRow.title}! Meet our approved nominees:\n\n${summaryLines.join('\n\n')}\n\nVoting opens ${new Date(electionRow.voting_starts_at).toLocaleString()}.`;
+
+        await db.from('fossa_content_items').insert({
+          content_type: 'announcements',
+          payload: {
+            title: `Official Nominees: ${electionRow.title}`,
+            category: 'FOSSA Council',
+            audience: 'all',
+            department: '',
+            level: '',
+            description,
+            url: `/elections/${electionRow.id}`,
+            election_id: electionRow.id,
+            nominees,
+          },
+          published: true,
+          created_by: electionRow.created_by,
+          updated_by: electionRow.created_by,
+        });
+
+        await db.from('fossa_community_posts').insert({
+          author_id: electionRow.created_by,
+          author_name: 'FOSSA Electoral Committee',
+          author_role: 'admin',
+          category: 'News',
+          title: `Meet the Nominees — ${electionRow.title}`,
+          body: description,
+          image_url: nominees.find((n) => n.photo_url)?.photo_url || null,
+          pinned: true,
+          pinned_at: new Date().toISOString(),
+        });
+
+        await audit(electionRow.id, 'nominees_auto_announced', { count: nominees.length, marker });
+      } catch (e) {
+        console.error('Nominees auto-announce warning:', e?.message || e);
+      }
+    };
+
     const finalize = async election => {
+      if (election.status === 'published' && Date.now() >= new Date(election.registration_ends_at).getTime()) {
+        await announceNomineesIfClosed(election);
+      }
       if (election.status !== 'published' || new Date(election.voting_ends_at).getTime() > Date.now()) return election;
       const { data: posts, error } = await db.from('fossa_election_posts').select('id').eq('election_id', election.id);
       if (error) throw error;
@@ -101,8 +236,15 @@ export default async function electionsHandler(req, res) {
           const { data: role } = await db.from('fossa_user_roles').select('display_name').eq('user_id', candidate.student_id).maybeSingle();
           const { count, error: tallyError } = await db.from('fossa_election_ballots').select('id', { count: 'exact', head: true }).eq('post_id', post.id).eq('candidate_id', candidate.id);
           if (tallyError) throw tallyError;
+          const rawManifesto = String(candidate.manifesto || '').trim();
+          const nickMatch = rawManifesto.match(/^\[\[Nickname:\s*([^\]]+)\]\]\s*/i);
+          const nickname = nickMatch ? nickMatch[1].trim() : '';
+          const cleanManifesto = (nickMatch ? rawManifesto.slice(nickMatch[0].length) : rawManifesto).trim();
           safeCandidates.push({
-            id: candidate.id, manifesto: candidate.manifesto, display_name: role?.display_name || 'Approved candidate',
+            id: candidate.id,
+            manifesto: cleanManifesto,
+            nickname: nickname || role?.display_name || 'Candidate',
+            display_name: role?.display_name || 'Approved candidate',
             photo_url: candidate.photo_path ? db.storage.from('fossa-academic-files').getPublicUrl(candidate.photo_path).data.publicUrl : null,
             votes: row.show_live_scores || row.status === 'results_published' ? (count || 0) : null
           });
@@ -227,6 +369,7 @@ export default async function electionsHandler(req, res) {
       const { data: updated, error } = await db.from('fossa_elections').update({ status: 'published', published_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', electionId).eq('status', 'draft').select('*').single();
       if (error) throw error;
       await audit(electionId, 'election_published', {});
+      await announceElectionPublished(updated);
       return send(res, 200, { election: updated });
     }
     if (action === 'posts' && req.method === 'POST') {
@@ -266,7 +409,11 @@ export default async function electionsHandler(req, res) {
           return send(res, 409, { error: 'You may only contest one position in this election.' });
         }
       }
-      const postId = clean(req.body?.postId), manifesto = clean(req.body?.manifesto), photoPath = clean(req.body?.photoPath) || null;
+      const postId = clean(req.body?.postId);
+      const rawNickname = clean(req.body?.nickname).slice(0, 60);
+      const rawManifesto = clean(req.body?.manifesto);
+      const manifesto = rawNickname ? `[[Nickname: ${rawNickname}]]\n${rawManifesto}` : rawManifesto;
+      const photoPath = clean(req.body?.photoPath) || null;
       if (!postId || manifesto.length > 5000) return send(res, 400, { error: 'Choose a post and keep the manifesto under 5,000 characters.' });
       const { data: post } = await db.from('fossa_election_posts').select('id').eq('id', postId).eq('election_id', electionId).maybeSingle();
       if (!post) return send(res, 400, { error: 'Choose a valid post for this election.' });

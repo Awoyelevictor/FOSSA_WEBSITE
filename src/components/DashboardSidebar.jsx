@@ -25,6 +25,7 @@ const quickAccessLinks = [
 
 const otherLinks = [
   { icon: Users, label: 'Community', path: '/community' },
+  { icon: ListIcon, label: 'Elections', path: '/elections' },
   { icon: User, label: 'Profile', path: '/dashboard/profile' },
   { icon: Settings, label: 'Settings', path: '/dashboard/settings' },
   { icon: HelpCircle, label: 'Help & Support', path: '/dashboard/help' },

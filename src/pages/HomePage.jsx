@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Hero } from '../components/Hero';
 import { ExecutiveAvatarGroup } from '../components/ExecutiveAvatarGroup';
 import { Accordion, AccordionItem, AccordionButton, AccordionPanel } from '../components/animate-ui/components/headless/accordion';
@@ -19,10 +19,31 @@ import { Lock } from "../components/animate-ui/icons/lock";
 import { Binary } from "../components/animate-ui/icons/binary";
 import { Link } from 'react-router-dom';
 import { AnimateStaggerContainer, AnimateStaggerItem, AnimateIn } from '../components/AnimateLoad';
+import { AnimatedNumber } from '../components/AnimatedNumber';
 import { ScrollReveal } from '../components/ScrollReveal';
 import { GlareHover } from '../components/GlareHover';
 
 export const HomePage = () => {
+    const [stats, setStats] = useState(null);
+    useEffect(() => {
+        let active = true;
+        fetch('/api/public/stats')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (active && data) setStats(data);
+            })
+            .catch(() => {});
+        return () => { active = false; };
+    }, []);
+    const fmt = (val) => (typeof val === 'number' ? val.toLocaleString() : '—');
+    const statValue = (key) =>
+        stats ? (
+            <h3 className="font-extrabold text-xl md:text-2xl text-slate-900 dark:text-white tabular-nums">
+                <AnimatedNumber value={stats[key]} />
+            </h3>
+        ) : (
+            <div className="skel-block mx-auto h-7 w-12" />
+        );
     return (
         <main className="pb-24 md:pb-0 text-left">
             <Hero />
@@ -32,22 +53,22 @@ export const HomePage = () => {
                     <AnimateStaggerContainer delay={0.05} className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
                         <AnimateStaggerItem className="flex flex-col items-center">
                             <Users className="w-7 h-7 md:w-8 md:h-8 text-indigo-500 mb-2" animateOnHover={true} animateOnTap={true} />
-                            <h3 className="font-extrabold text-xl md:text-2xl text-slate-900 dark:text-white">—</h3>
+                            {statValue('departments')}
                             <p className="text-[0.65rem] md:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mt-1">Departments</p>
                         </AnimateStaggerItem>
                         <AnimateStaggerItem className="flex flex-col items-center">
                             <LucideGraduationCap className="w-7 h-7 md:w-8 md:h-8 text-purple-500 mb-2" />
-                            <h3 className="font-extrabold text-xl md:text-2xl text-slate-900 dark:text-white">—</h3>
+                            {statValue('students')}
                             <p className="text-[0.65rem] md:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mt-1">Students</p>
                         </AnimateStaggerItem>
                         <AnimateStaggerItem className="flex flex-col items-center">
                             <Calendar className="w-7 h-7 md:w-8 md:h-8 text-blue-500 mb-2" animateOnHover={true} animateOnTap={true} />
-                            <h3 className="font-extrabold text-xl md:text-2xl text-slate-900 dark:text-white">—</h3>
-                            <p className="text-[0.65rem] md:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mt-1">Events Annually</p>
+                            {statValue('events')}
+                            <p className="text-[0.65rem] md:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mt-1">Events</p>
                         </AnimateStaggerItem>
                         <AnimateStaggerItem className="flex flex-col items-center">
                             <BookOpen className="w-7 h-7 md:w-8 md:h-8 text-rose-500 mb-2" animateOnHover={true} animateOnTap={true} />
-                            <h3 className="font-extrabold text-xl md:text-2xl text-slate-900 dark:text-white">100+</h3>
+                            {statValue('resources')}
                             <p className="text-[0.65rem] md:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mt-1">Resources</p>
                         </AnimateStaggerItem>
                     </AnimateStaggerContainer>

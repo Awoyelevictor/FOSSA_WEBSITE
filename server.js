@@ -9,6 +9,7 @@ import adminUploadHandler from "./api/admin-upload.js";
 import profileHandler from "./api/auth/profile.js";
 import academicHandler from "./api/academic.js";
 import publicContentHandler from "./api/public-content.js";
+import publicStatsHandler from "./api/public-stats.js";
 import lecturerHandler from "./api/lecturer.js";
 import lecturerUploadHandler from "./api/lecturer-upload.js";
 import electionsHandler from "./api/elections.js";
@@ -63,6 +64,7 @@ async function startServer() {
   app.all("/api/admin-upload", adminUploadHandler);
   app.all("/api/admin/*", adminHandler);
   app.all("/api/public/content", publicContentHandler);
+  app.all("/api/public/stats", publicStatsHandler);
   app.all("/api/lecturer", lecturerHandler);
   app.all("/api/lecturer/upload", lecturerUploadHandler);
   app.all("/api/election-upload", electionUploadHandler);
