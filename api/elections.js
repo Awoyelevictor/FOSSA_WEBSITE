@@ -116,9 +116,31 @@ export default async function electionsHandler(req, res) {
         registration_starts_at: row.registration_starts_at, registration_ends_at: row.registration_ends_at,
         voting_starts_at: row.voting_starts_at, voting_ends_at: row.voting_ends_at,
         show_live_scores: row.show_live_scores, published_at: row.published_at,
-        results_published_at: row.results_published_at, created_at: row.created_at
+        results_published_at: row.results_published_at, created_at: row.created_at,
+        allow_multiple_positions: Boolean(row.allow_multiple_positions),
+        paused_at: row.paused_at || null,
+        cancel_reason: row.cancel_reason || '',
+        archived_at: row.archived_at || null
       };
-      return { ...safeElection, posts: shaped };
+      // Live turnout metrics (never reveals individual ballot selections)
+      let turnout = null;
+      try {
+        const { data: cohortRows } = await db.from('fossa_election_cohorts').select('department,level').eq('election_id', row.id);
+        const { data: allStudents } = await db.from('fossa_academic_students').select('user_id,department,level');
+        const eligibleCount = (allStudents || []).filter(s => (cohortRows || []).some(c => {
+          const cd = clean(c.department).toLowerCase().replace(/\s+/g, ' ');
+          const sd = clean(s.department).toLowerCase().replace(/\s+/g, ' ');
+          return (['all department', 'all departments', 'all faculty', 'all faculties', '*'].includes(cd) || cd === sd) && Number(c.level) === Number(s.level);
+        })).length;
+        const { data: partRows } = await db.from('fossa_election_participation').select('voter_id').eq('election_id', row.id);
+        const uniqueVoters = new Set((partRows || []).map(p => p.voter_id)).size;
+        turnout = {
+          eligibleVoters: eligibleCount,
+          ballotsSubmitted: uniqueVoters,
+          turnoutPercent: eligibleCount > 0 ? Math.round((uniqueVoters / eligibleCount) * 1000) / 10 : 0,
+        };
+      } catch {}
+      return { ...safeElection, posts: shaped, turnout };
     };
 
     if (req.method === 'GET' && !electionId) {
@@ -154,7 +176,7 @@ export default async function electionsHandler(req, res) {
       if (!normalizedCohorts.length) return send(res, 400, { error: 'Choose at least one valid department and level.' });
       const { data: election, error } = await db.from('fossa_elections').insert({
         title, description, status: 'draft', registration_starts_at: registrationStarts, registration_ends_at: registrationEnds,
-        voting_starts_at: votingStarts, voting_ends_at: votingEnds, show_live_scores: body.showLiveScores !== false, created_by: actor.id
+        voting_starts_at: votingStarts, voting_ends_at: votingEnds, show_live_scores: Boolean(body.showLiveScores === true), created_by: actor.id
       }).select('*').single();
       if (error) throw error;
       const { error: cohortError } = await db.from('fossa_election_cohorts').insert(normalizedCohorts.map(c => ({ election_id: election.id, ...c })));
@@ -218,8 +240,30 @@ export default async function electionsHandler(req, res) {
     if (action === 'candidates' && req.method === 'POST') {
       const s = await student();
       if (!await eligible(electionId, s)) return send(res, 403, { error: 'Your department and level are not eligible for this election.' });
+      // Verify mandatory student profile completeness before allowing nomination
+      const { data: roleInfo } = await db.from('fossa_user_roles').select('display_name,matric_number').eq('user_id', actor.id).maybeSingle();
+      const { data: stuFull } = await db.from('fossa_academic_students').select('student_number,department,level').eq('user_id', actor.id).maybeSingle();
+      const missingFields = [];
+      if (!clean(roleInfo?.display_name || actor.user_metadata?.display_name)) missingFields.push('display_name');
+      if (!clean(stuFull?.student_number || roleInfo?.matric_number || actor.user_metadata?.matric_number)) missingFields.push('matric_number');
+      if (!clean(stuFull?.department)) missingFields.push('department');
+      if (!stuFull?.level) missingFields.push('level');
+      if (missingFields.length) {
+        return send(res, 400, {
+          error: 'Complete your mandatory student profile fields before contesting: ' + missingFields.join(', ') + '.',
+          missingFields,
+        });
+      }
       if (election.status !== 'published' || Date.now() < new Date(election.registration_starts_at).getTime() || Date.now() >= new Date(election.registration_ends_at).getTime()) {
         return send(res, 409, { error: 'Candidate registration is not open.' });
+      }
+      // Enforce default rule: one position per candidate per election unless configured otherwise
+      if (!election.allow_multiple_positions) {
+        const { data: existingApp } = await db.from('fossa_election_candidates')
+          .select('id,post_id').eq('election_id', electionId).eq('student_id', actor.id).neq('status', 'rejected').maybeSingle();
+        if (existingApp) {
+          return send(res, 409, { error: 'You may only contest one position in this election.' });
+        }
       }
       const postId = clean(req.body?.postId), manifesto = clean(req.body?.manifesto), photoPath = clean(req.body?.photoPath) || null;
       if (!postId || manifesto.length > 5000) return send(res, 400, { error: 'Choose a post and keep the manifesto under 5,000 characters.' });
@@ -257,6 +301,50 @@ export default async function electionsHandler(req, res) {
       }
       await audit(electionId, 'vote_accepted', { post_id: postId });
       return send(res, 201, { success: true, message: 'Your vote has been recorded. Your selection remains secret.' });
+    }
+    // Election lifecycle controls (Admin / Super Admin only)
+    if (action === 'cancel' && req.method === 'POST') {
+      if (!admin) return send(res, 403, { error: 'Only administrators can cancel elections.' });
+      const reason = clean(req.body?.reason);
+      if (reason.length < 5) return send(res, 400, { error: 'A cancellation reason (at least 5 characters) is required.' });
+      const { data: updated, error } = await db.from('fossa_elections')
+        .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+        .eq('id', electionId).select('*').single();
+      if (error) throw error;
+      await audit(electionId, 'election_cancelled', { reason });
+      return send(res, 200, { election: updated });
+    }
+    if (action === 'handover' && req.method === 'POST') {
+      if (!admin) return send(res, 403, { error: 'Only administrators can convert verified winners to Executive appointments.' });
+      if (election.status !== 'results_published') {
+        return send(res, 409, { error: 'Handover is only allowed after official results are published.' });
+      }
+      const { administrationId, winners = [] } = req.body || {};
+      if (!administrationId || !Array.isArray(winners) || !winners.length) {
+        return send(res, 400, { error: 'Provide an administrationId and verified winners mapping ({ candidateId, positionId }).' });
+      }
+      const { data: adm, error: admErr } = await db.from('fossa_executive_administrations').select('*').eq('id', administrationId).maybeSingle();
+      if (admErr) throw admErr;
+      if (!adm) return send(res, 404, { error: 'Executive administration not found.' });
+      const created = [];
+      for (const w of winners) {
+        const { data: cand } = await db.from('fossa_election_candidates').select('id,student_id,status').eq('id', w.candidateId).eq('election_id', electionId).maybeSingle();
+        if (!cand || cand.status !== 'approved') continue;
+        const { data: appt, error: insErr } = await db.from('fossa_executive_appointments').insert({
+          administration_id: administrationId,
+          position_id: w.positionId,
+          student_id: cand.student_id,
+          appointment_type: 'elected',
+          reference_note: `Election handover: ${election.title}`,
+          start_date: adm.start_date,
+          end_date: adm.end_date,
+          active: true,
+          appointed_by: actor.id,
+        }).select('*').single();
+        if (!insErr && appt) created.push(appt);
+      }
+      await audit(electionId, 'election_executive_handover', { administrationId, appointedCount: created.length });
+      return send(res, 201, { appointed: created });
     }
     return send(res, 404, { error: 'Election action not found.' });
   } catch (error) {

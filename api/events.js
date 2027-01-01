@@ -23,7 +23,7 @@ const eventEndTimestamp = value => {
 
 export default async function eventsHandler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
-  if (!['GET', 'POST', 'DELETE'].includes(req.method)) return send(res, 405, { error: 'Method not allowed.' });
+  if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(req.method)) return send(res, 405, { error: 'Method not allowed.' });
 
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -68,9 +68,37 @@ export default async function eventsHandler(req, res) {
         payload: item.payload || {},
         created_at: item.created_at,
         updated_at: item.updated_at,
+        pinned: Boolean(item.payload?.pinned),
+        pin_order: Number(item.payload?.pin_order || 999),
         registered: registeredSet.has(item.id)
-      }));
+      })).sort((a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        if (a.pinned && b.pinned && a.pin_order !== b.pin_order) return a.pin_order - b.pin_order;
+        return new Date(b.updated_at || 0) - new Date(a.updated_at || 0);
+      });
       return send(res, 200, { items, viewerRole: role, registeredIds });
+    }
+
+    if (req.method === 'PATCH') {
+      if (!user) return send(res, 401, { error: 'Sign in to continue.' });
+      if (!['admin', 'super_admin'].includes(role)) {
+        return send(res, 403, { error: 'Only authorized administrators can pin or unpin events.' });
+      }
+      const parts = new URL(req.url, 'http://localhost').pathname.replace(/^\/api\/events\/?/, '').split('/').filter(Boolean);
+      const targetId = clean(parts[0] || req.body?.eventId);
+      if (!targetId) return send(res, 400, { error: 'Event ID is required.' });
+      const { data: existing, error: findErr } = await db.from('fossa_content_items')
+        .select('id,payload').eq('id', targetId).eq('content_type', 'events').maybeSingle();
+      if (findErr) throw findErr;
+      if (!existing) return send(res, 404, { error: 'Event not found.' });
+      const pinned = Boolean(req.body?.pinned);
+      const pinOrder = pinned ? Number(req.body?.pinOrder || 1) : 999;
+      const nextPayload = { ...(existing.payload || {}), pinned, pin_order: pinOrder };
+      const { data: updated, error: updErr } = await db.from('fossa_content_items')
+        .update({ payload: nextPayload, updated_by: user.id, updated_at: new Date().toISOString() })
+        .eq('id', targetId).eq('content_type', 'events').select('id,payload,published').single();
+      if (updErr) throw updErr;
+      return send(res, 200, { event: { id: updated.id, ...(updated.payload || {}), published: updated.published } });
     }
 
     if (!user) return send(res, 401, { error: 'Sign in to register for an event.' });

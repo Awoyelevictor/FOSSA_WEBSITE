@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  History,
   Pencil,
   ShieldCheck,
 } from 'lucide-react';
@@ -27,6 +28,9 @@ import { CheckCheck } from '../components/animate-ui/icons/check-check';
 import { adminRequest, supabase } from '../lib/adminApi';
 import { useTheme } from '../context/ThemeContext';
 import { FOSSA_DEPARTMENTS, FOSSA_LEVELS, getAudienceLabel, isGeneralResource } from '../lib/resourceTargeting';
+import { EditorManagementSection } from '../components/admin/EditorManagementSection';
+import { ExecutiveManagementSection } from '../components/admin/ExecutiveManagementSection';
+import { AcademicCatalogueSection } from '../components/admin/AcademicCatalogueSection';
 
 const navItems = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -36,6 +40,9 @@ const navItems = [
   { id: 'gallery', label: 'Gallery', icon: Layers },
   { id: 'site-content', label: 'Site Content', icon: List },
   { id: 'applications', label: 'Lecturer Applications', icon: CheckCheck },
+  { id: 'editors', label: 'Editor Management', icon: Users },
+  { id: 'executives', label: 'Executive Council', icon: Users },
+  { id: 'catalogue', label: 'Academic Catalogue', icon: List },
   { id: 'users', label: 'Users & Roles', icon: Users },
   { id: 'audit', label: 'Activity', icon: CheckCheck },
 ];
@@ -102,6 +109,68 @@ export const AdminPage = () => {
   const [publishingId, setPublishingId] = useState(null);
   const [uploadingField, setUploadingField] = useState(null);
   const [uploadedNames, setUploadedNames] = useState({ image: '', url: '' });
+  const [revisionItem, setRevisionItem] = useState(null);
+  const [revisions, setRevisions] = useState([]);
+  const [revisionsLoading, setRevisionsLoading] = useState(false);
+
+  const openRevisions = async (item) => {
+    setRevisionItem(item);
+    setRevisions([]);
+    setRevisionsLoading(true);
+    try {
+      const data = await adminRequest(`content/${item.content_type || active}/${item.id}/revisions`);
+      setRevisions(data.revisions || []);
+    } catch (e) {
+      setError(e.message || 'Could not load revision history.');
+    } finally {
+      setRevisionsLoading(false);
+    }
+  };
+
+  const toggleEventPin = async (item) => {
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch(`/api/events/${item.id}`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: 'Bearer ' + session?.access_token,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ pinned: !item.payload?.pinned }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not update pin state.');
+      setNotice(item.payload?.pinned ? 'Event unpinned.' : 'Event pinned prominently.');
+      await load('events');
+    } catch (e) {
+      setError(e.message || 'Could not pin event.');
+    }
+  };
+
+  const shareEventToCommunity = async (item) => {
+    if (!item.published) {
+      setError('Publish this event before sharing it to the Community.');
+      return;
+    }
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/community/share-event', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + session?.access_token,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ eventId: item.id, pinned: Boolean(item.payload?.pinned) }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not share event.');
+      setNotice(json.updated ? 'Updated existing Community post for this event.' : 'Event shared to FOSSA Community.');
+    } catch (e) {
+      setError(e.message || 'Could not share event to Community.');
+    }
+  };
 
   const handleUpload = async (fieldKey, file) => {
     if (!file || !session?.access_token) return;
@@ -189,6 +258,8 @@ export const AdminPage = () => {
           setUsers((await adminRequest('users')).users || []);
         } else if (section === 'applications') {
           setApplications((await adminRequest('lecturer-applications')).applications || []);
+        } else if (section === 'editors' || section === 'executives' || section === 'catalogue') {
+          // Handled inside dedicated management sections
         } else if (section === 'audit') {
           setLogs((await adminRequest('audit')).logs || []);
         } else if (section === 'overview') {
@@ -567,9 +638,7 @@ export const AdminPage = () => {
   const canDeleteAccounts = verifiedRole === 'super_admin';
   const current = meta[active];
   const visibleNav = navItems.filter(
-    ({ id }) =>
-      (!['users', 'audit', 'applications'].includes(id) || isAdmin) &&
-      (id !== 'site-content' || verifiedRole !== 'editor')
+    ({ id }) => !['users', 'audit', 'applications', 'editors', 'executives', 'catalogue'].includes(id) || isAdmin
   );
 
   const pageTitle =
@@ -577,11 +646,17 @@ export const AdminPage = () => {
       ? 'Overview'
       : active === 'applications'
         ? 'Lecturer Applications'
-        : active === 'users'
-          ? 'Users & Roles'
-          : active === 'audit'
-            ? 'Activity'
-            : current?.[0] || 'Admin';
+        : active === 'editors'
+          ? 'Editor Management'
+          : active === 'executives'
+            ? 'Executive Management'
+            : active === 'catalogue'
+              ? 'Academic Catalogue'
+              : active === 'users'
+                ? 'Users & Roles'
+                : active === 'audit'
+                  ? 'Activity'
+                  : current?.[0] || 'Admin';
 
   const pendingAppsCount = applications.filter(
     (a) => (a.approval_status || (a.role === 'lecturer' ? 'approved' : 'pending')) === 'pending'
@@ -1720,20 +1795,26 @@ export const AdminPage = () => {
                       )}
                     </div>
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                      <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                        <input
-                          type="checkbox"
-                          checked={published}
-                          onChange={(e) => setPublished(e.target.checked)}
-                          className="h-4 w-4 accent-indigo-600"
-                        />
-                        Publish immediately
-                      </label>
+                      {isAdmin ? (
+                        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={published}
+                            onChange={(e) => setPublished(e.target.checked)}
+                            className="h-4 w-4 accent-indigo-600"
+                          />
+                          Publish immediately
+                        </label>
+                      ) : (
+                        <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                          Editor submissions are saved as drafts for administrator approval before going live.
+                        </p>
+                      )}
                       <button
                         disabled={saving}
                         className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
                       >
-                        {saving ? 'Saving…' : editing ? 'Save changes' : 'Create'}
+                        {saving ? 'Saving…' : editing ? (isAdmin ? 'Save changes' : 'Submit revision') : isAdmin ? 'Create' : 'Submit draft'}
                       </button>
                     </div>
                   </form>
@@ -1811,15 +1892,49 @@ export const AdminPage = () => {
                             </p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
+                            {active === 'events' && isAdmin && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleEventPin(item)}
+                                  className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                                    item.payload?.pinned
+                                      ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                                      : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {item.payload?.pinned ? 'Unpin' : 'Pin'}
+                                </button>
+                                {item.published && (
+                                  <button
+                                    type="button"
+                                    onClick={() => shareEventToCommunity(item)}
+                                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300"
+                                  >
+                                    Share
+                                  </button>
+                                )}
+                              </>
+                            )}
                             <button
                               type="button"
-                              title={item.published ? 'Unpublish' : 'Publish'}
-                              disabled={publishingId === item.id}
-                              onClick={() => togglePublished(item)}
+                              title="Revision history"
+                              onClick={() => openRevisions(item)}
                               className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                             >
-                              {item.published ? <EyeOff size={15} /> : <Eye size={15} />}
+                              <History size={15} />
                             </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                title={item.published ? 'Unpublish' : 'Publish'}
+                                disabled={publishingId === item.id}
+                                onClick={() => togglePublished(item)}
+                                className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                              >
+                                {item.published ? <EyeOff size={15} /> : <Eye size={15} />}
+                              </button>
+                            )}
                             <button
                               type="button"
                               title="Edit"
@@ -1835,21 +1950,23 @@ export const AdminPage = () => {
                                   level: p.level == null ? '' : String(p.level),
                                 });
                                 setUploadedNames({ image: '', url: '' });
-                                setPublished(item.published);
+                                setPublished(isAdmin ? item.published : false);
                                 setFormOpen(true);
                               }}
                               className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                             >
                               <Pencil size={15} />
                             </button>
-                            <button
-                              type="button"
-                              title="Delete"
-                              onClick={() => remove(item)}
-                              className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30"
-                            >
-                              <Trash2 className="h-4 w-4" animateOnHover={true} />
-                            </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                title="Delete"
+                                onClick={() => remove(item)}
+                                className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30"
+                              >
+                                <Trash2 className="h-4 w-4" animateOnHover={true} />
+                              </button>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -2056,6 +2173,21 @@ export const AdminPage = () => {
               </>
             )}
 
+            {/* EDITOR MANAGEMENT (Admin / Super Admin only) */}
+            {active === 'editors' && isAdmin && (
+              <EditorManagementSection onError={setError} onNotice={setNotice} />
+            )}
+
+            {/* EXECUTIVE MANAGEMENT (Admin / Super Admin only) */}
+            {active === 'executives' && isAdmin && (
+              <ExecutiveManagementSection onError={setError} onNotice={setNotice} />
+            )}
+
+            {/* ACADEMIC CATALOGUE (Admin / Super Admin only) */}
+            {active === 'catalogue' && isAdmin && (
+              <AcademicCatalogueSection onError={setError} onNotice={setNotice} />
+            )}
+
             {/* ACTIVITY */}
             {active === 'audit' && (
               <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -2091,6 +2223,57 @@ export const AdminPage = () => {
           </div>
         </main>
       </div>
+
+      {/* Content Revision History Modal */}
+      {revisionItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#222230]">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-white/10">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">Revision History</h2>
+                <p className="text-xs text-slate-500">{revisionItem.payload?.title || 'Untitled item'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRevisionItem(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10"
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="max-h-[65vh] overflow-y-auto p-5">
+              {revisionsLoading ? (
+                <p className="py-10 text-center text-sm text-slate-500">Loading revision history…</p>
+              ) : revisions.length ? (
+                <div className="space-y-3">
+                  {revisions.map((rev) => (
+                    <div key={rev.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3.5 text-xs dark:border-white/10 dark:bg-white/5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold capitalize text-slate-900 dark:text-white">
+                          {String(rev.revision_action || 'update').replaceAll('_', ' ')}
+                        </span>
+                        <span className="text-slate-400">{new Date(rev.created_at).toLocaleString()}</span>
+                      </div>
+                      <p className="mt-1 text-slate-600 dark:text-slate-300">
+                        By {rev.edited_by_email || 'Editor / Admin'} · {rev.published ? 'Published' : 'Draft'}
+                      </p>
+                      {rev.payload?.title && (
+                        <p className="mt-1 font-semibold text-slate-800 dark:text-slate-200">{rev.payload.title}</p>
+                      )}
+                      {rev.payload?.description && (
+                        <p className="mt-0.5 line-clamp-2 text-slate-500 dark:text-slate-400">{rev.payload.description}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="py-10 text-center text-sm text-slate-500">No revisions recorded for this item yet.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

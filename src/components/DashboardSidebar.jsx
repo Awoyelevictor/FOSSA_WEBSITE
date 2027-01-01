@@ -41,10 +41,27 @@ export const DashboardSidebar = ({ isOpen, setIsOpen }) => {
     );
 
   const [quickAccessOpen, setQuickAccessOpen] = useState(isInsideQuickAccess);
+  const [isExecutive, setIsExecutive] = useState(false);
 
   useEffect(() => {
     if (isInsideQuickAccess) setQuickAccessOpen(true);
   }, [isInsideQuickAccess]);
+
+  useEffect(() => {
+    let active = true;
+    supabase?.auth.getSession().then(async ({ data }) => {
+      const token = data.session?.access_token;
+      if (!token) return;
+      try {
+        const res = await fetch('/api/auth/profile', {
+          headers: { Authorization: 'Bearer ' + token },
+        });
+        const profile = await res.json().catch(() => ({}));
+        if (active && res.ok) setIsExecutive(Boolean(profile.is_executive));
+      } catch {}
+    });
+    return () => { active = false; };
+  }, []);
 
   const logout = async () => {
     try {
@@ -144,6 +161,19 @@ export const DashboardSidebar = ({ isOpen, setIsOpen }) => {
             </div>
           )}
         </div>
+
+        {/* Executive Workspace (dynamically shown only for active Executive appointees) */}
+        {isExecutive && (
+          <Link
+            onClick={() => setIsOpen && setIsOpen(false)}
+            to="/dashboard/executive"
+            aria-current={location.pathname === '/dashboard/executive' ? 'page' : undefined}
+            className={linkCls('/dashboard/executive')}
+          >
+            <BookOpen className="h-5 w-5" animateOnHover={true} animateOnTap={true} />
+            <span className="text-[0.85rem] font-medium">Executive Council</span>
+          </Link>
+        )}
 
         {/* Remaining links */}
         {otherLinks.map((link) => {

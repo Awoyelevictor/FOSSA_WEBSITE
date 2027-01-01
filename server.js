@@ -13,6 +13,9 @@ import lecturerUploadHandler from "./api/lecturer-upload.js";
 import electionsHandler from "./api/elections.js";
 import electionUploadHandler from "./api/election-upload.js";
 import eventsHandler from "./api/events.js";
+import executiveHandler from "./api/executive.js";
+import catalogueHandler from "./api/catalogue.js";
+import communityHandler from "./api/community.js";
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT || 3000);
@@ -44,7 +47,14 @@ async function startServer() {
   app.all("/api/election-upload", electionUploadHandler);
   app.all("/api/elections", electionsHandler);
   app.all("/api/elections/*", electionsHandler);
+  app.all("/api/executive", executiveHandler);
+  app.all("/api/executive/*", executiveHandler);
+  app.all("/api/catalogue", catalogueHandler);
+  app.all("/api/catalogue/*", catalogueHandler);
+  app.all("/api/community", communityHandler);
+  app.all("/api/community/*", communityHandler);
   app.all("/api/events", eventsHandler);
+  app.all("/api/events/*", eventsHandler);
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({ server: { middlewareMode: true }, appType: "spa" });
     app.use(vite.middlewares);

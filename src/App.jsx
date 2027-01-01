@@ -41,6 +41,7 @@ const ElectionsPage = lazy(() => import('./pages/ElectionsPage'));
 const TimetablePage = lazyNamed(() => import('./pages/TimetablePage'), 'TimetablePage');
 const QuickAccessPage = lazyNamed(() => import('./pages/QuickAccessPage'), 'QuickAccessPage');
 const LecturerDashboardPage = lazy(() => import('./pages/LecturerDashboardPage'));
+const ExecutiveWorkspacePage = lazy(() => import('./pages/ExecutiveWorkspacePage'));
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { BubbleBackground } from './components/animate-ui/components/backgrounds/bubble';
 
@@ -80,6 +81,7 @@ export default function App() {
         <Route path="gpa-calculator" element={<GPACalculatorPage />} />
         <Route path="events" element={<EventsPage />} />
         <Route path="announcements" element={<AnnouncementsPage />} />
+        <Route path="executive" element={<ExecutiveWorkspacePage />} />
         <Route path="profile" element={<ProfilePage />} /><Route path="settings" element={<SettingsPage />} />
         <Route path="help" element={<HelpPage />} /><Route path="more" element={<MorePage />} />
       </Route>
